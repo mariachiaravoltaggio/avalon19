@@ -1,0 +1,16 @@
+/* You can add global styles to this file, and also import other style files */
+@use './tailwind.css';
+@use './assets/layout/layout.scss';
+@use 'primeicons/primeicons.css';
+@use './assets/demo/demo.scss';
+
+
+/* Timesheet: contenuto a tutta larghezza con margini minimi */
+.layout-content:has(> app-timesheet) {
+    padding: 0.5rem;
+    /* sopra 1729px il template centra con margini auto: qui occupiamo tutta la larghezza */
+    width: 100%;
+    max-width: none;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}

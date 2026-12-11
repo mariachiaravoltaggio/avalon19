@@ -1,0 +1,232 @@
+[
+  {
+    "id": 1,
+    "firstName": "Marco",
+    "lastName": "Rossi",
+    "role": "Frontend Developer",
+    "projectIds": [
+      "P30",
+      "P25",
+      "P32",
+      "P1"
+    ]
+  },
+  {
+    "id": 2,
+    "firstName": "Giulia",
+    "lastName": "Bianchi",
+    "role": "UX Designer",
+    "projectIds": [
+      "P10",
+      "P4"
+    ]
+  },
+  {
+    "id": 3,
+    "firstName": "Luca",
+    "lastName": "Ferrari",
+    "role": "Backend Developer",
+    "projectIds": [
+      "P20",
+      "P15",
+      "P18"
+    ]
+  },
+  {
+    "id": 4,
+    "firstName": "Sara",
+    "lastName": "Romano",
+    "role": "Project Manager",
+    "projectIds": [
+      "P9",
+      "P34",
+      "P20"
+    ]
+  },
+  {
+    "id": 5,
+    "firstName": "Alessandro",
+    "lastName": "Colombo",
+    "role": "DevOps Engineer",
+    "projectIds": [
+      "P10",
+      "P17"
+    ]
+  },
+  {
+    "id": 6,
+    "firstName": "Francesca",
+    "lastName": "Ricci",
+    "role": "QA Engineer",
+    "projectIds": [
+      "P25",
+      "P20",
+      "P21"
+    ]
+  },
+  {
+    "id": 7,
+    "firstName": "Matteo",
+    "lastName": "Marino",
+    "role": "Full Stack Developer",
+    "projectIds": [
+      "P8",
+      "P34",
+      "P35"
+    ]
+  },
+  {
+    "id": 8,
+    "firstName": "Chiara",
+    "lastName": "Greco",
+    "role": "Business Analyst",
+    "projectIds": [
+      "P9",
+      "P4",
+      "P16",
+      "P6"
+    ]
+  },
+  {
+    "id": 9,
+    "firstName": "Davide",
+    "lastName": "Bruno",
+    "role": "Backend Developer",
+    "projectIds": [
+      "P27",
+      "P19",
+      "P31",
+      "P17"
+    ]
+  },
+  {
+    "id": 10,
+    "firstName": "Elena",
+    "lastName": "Gallo",
+    "role": "Frontend Developer",
+    "projectIds": [
+      "P23",
+      "P15",
+      "P16",
+      "P26"
+    ]
+  },
+  {
+    "id": 11,
+    "firstName": "Simone",
+    "lastName": "Conti",
+    "role": "Data Engineer",
+    "projectIds": [
+      "P29",
+      "P32",
+      "P13"
+    ]
+  },
+  {
+    "id": 12,
+    "firstName": "Martina",
+    "lastName": "De Luca",
+    "role": "UI Designer",
+    "projectIds": [
+      "P25",
+      "P33",
+      "P30",
+      "P11"
+    ]
+  },
+  {
+    "id": 13,
+    "firstName": "Andrea",
+    "lastName": "Mancini",
+    "role": "Mobile Developer",
+    "projectIds": [
+      "P20",
+      "P18"
+    ]
+  },
+  {
+    "id": 14,
+    "firstName": "Valentina",
+    "lastName": "Costa",
+    "role": "Scrum Master",
+    "projectIds": [
+      "P8",
+      "P25"
+    ]
+  },
+  {
+    "id": 15,
+    "firstName": "Federico",
+    "lastName": "Giordano",
+    "role": "Cloud Architect",
+    "projectIds": [
+      "P30",
+      "P32"
+    ]
+  },
+  {
+    "id": 16,
+    "firstName": "Alessia",
+    "lastName": "Rizzo",
+    "role": "QA Engineer",
+    "projectIds": [
+      "P35",
+      "P14"
+    ]
+  },
+  {
+    "id": 17,
+    "firstName": "Lorenzo",
+    "lastName": "Lombardi",
+    "role": "Full Stack Developer",
+    "projectIds": [
+      "P36",
+      "P10",
+      "P11",
+      "P25"
+    ]
+  },
+  {
+    "id": 18,
+    "firstName": "Silvia",
+    "lastName": "Moretti",
+    "role": "Data Analyst",
+    "projectIds": [
+      "P7",
+      "P2"
+    ]
+  },
+  {
+    "id": 19,
+    "firstName": "Riccardo",
+    "lastName": "Barbieri",
+    "role": "Security Engineer",
+    "projectIds": [
+      "P31",
+      "P14",
+      "P22",
+      "P30"
+    ]
+  },
+  {
+    "id": 20,
+    "firstName": "Paola",
+    "lastName": "Fontana",
+    "role": "Tech Lead",
+    "projectIds": [
+      "P36",
+      "P28"
+    ]
+  },
+  {
+    "id": 21,
+    "firstName": "Paolo",
+    "lastName": "Verdi",
+    "role": "Consulente",
+    "projectIds": [
+      "P5",
+      "P10",
+      "P34"
+    ]
+  }
+]

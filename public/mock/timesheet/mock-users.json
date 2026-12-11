@@ -1,0 +1,44 @@
+[
+    {
+        "id": "admin",
+        "name": "Anna Conti",
+        "description": "Amministratore: vede e modifica tutto",
+        "role": "admin",
+        "canWrite": true,
+        "deniedProjectIds": []
+    },
+    {
+        "id": "editor",
+        "name": "Marco Neri",
+        "description": "Tutti i contratti, senza BAD-03, BAD-04, EVR-02 (lettura e scrittura)",
+        "role": "user",
+        "canWrite": true,
+        "deniedProjectIds": [
+            "P7",
+            "P8",
+            "P30"
+        ]
+    },
+    {
+        "id": "contracts",
+        "name": "Giulia Russo",
+        "description": "Solo i suoi contratti: Banca Adriatica, Comune di Verona, Interno (lettura e scrittura)",
+        "role": "user",
+        "canWrite": true,
+        "allowedContractIds": [
+            "BAD",
+            "CVR",
+            "INT"
+        ],
+        "deniedProjectIds": []
+    },
+    {
+        "id": "viewer",
+        "name": "Paolo Verdi",
+        "description": "Consulente: vede solo il proprio timesheet (sola lettura)",
+        "role": "consultant",
+        "canWrite": false,
+        "employeeId": 21,
+        "deniedProjectIds": []
+    }
+]

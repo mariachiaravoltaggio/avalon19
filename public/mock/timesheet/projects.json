@@ -1,0 +1,254 @@
+[
+  {
+    "id": "P1",
+    "code": "ACM-01",
+    "name": "Portale Clienti",
+    "contractId": "ACM",
+    "color": "hsl(0 65% 50%)"
+  },
+  {
+    "id": "P2",
+    "code": "ACM-02",
+    "name": "E-commerce B2C",
+    "contractId": "ACM",
+    "color": "hsl(137 65% 50%)"
+  },
+  {
+    "id": "P3",
+    "code": "ACM-03",
+    "name": "App Fidelity",
+    "contractId": "ACM",
+    "color": "hsl(274 65% 50%)"
+  },
+  {
+    "id": "P4",
+    "code": "ACM-04",
+    "name": "Migrazione ERP",
+    "contractId": "ACM",
+    "color": "hsl(51 65% 50%)"
+  },
+  {
+    "id": "P5",
+    "code": "BAD-01",
+    "name": "Home Banking",
+    "contractId": "BAD",
+    "color": "hsl(188 65% 50%)"
+  },
+  {
+    "id": "P6",
+    "code": "BAD-02",
+    "name": "Antifrode",
+    "contractId": "BAD",
+    "color": "hsl(325 65% 50%)"
+  },
+  {
+    "id": "P7",
+    "code": "BAD-03",
+    "name": "Onboarding Digitale",
+    "contractId": "BAD",
+    "color": "hsl(102 65% 50%)"
+  },
+  {
+    "id": "P8",
+    "code": "BAD-04",
+    "name": "Data Warehouse",
+    "contractId": "BAD",
+    "color": "hsl(239 65% 50%)"
+  },
+  {
+    "id": "P9",
+    "code": "CVR-01",
+    "name": "Sportello Online",
+    "contractId": "CVR",
+    "color": "hsl(16 65% 50%)"
+  },
+  {
+    "id": "P10",
+    "code": "CVR-02",
+    "name": "Portale Turismo",
+    "contractId": "CVR",
+    "color": "hsl(153 65% 50%)"
+  },
+  {
+    "id": "P11",
+    "code": "CVR-03",
+    "name": "Gestione Tributi",
+    "contractId": "CVR",
+    "color": "hsl(290 65% 50%)"
+  },
+  {
+    "id": "P12",
+    "code": "CVR-04",
+    "name": "Open Data",
+    "contractId": "CVR",
+    "color": "hsl(67 65% 50%)"
+  },
+  {
+    "id": "P13",
+    "code": "FNR-01",
+    "name": "Biglietteria Mobile",
+    "contractId": "FNR",
+    "color": "hsl(204 65% 50%)"
+  },
+  {
+    "id": "P14",
+    "code": "FNR-02",
+    "name": "Infomobilità",
+    "contractId": "FNR",
+    "color": "hsl(341 65% 50%)"
+  },
+  {
+    "id": "P15",
+    "code": "FNR-03",
+    "name": "Manutenzione Predittiva",
+    "contractId": "FNR",
+    "color": "hsl(118 65% 50%)"
+  },
+  {
+    "id": "P16",
+    "code": "FNR-04",
+    "name": "Intranet",
+    "contractId": "FNR",
+    "color": "hsl(255 65% 50%)"
+  },
+  {
+    "id": "P17",
+    "code": "GSL-01",
+    "name": "Prenotazioni CUP",
+    "contractId": "GSL",
+    "color": "hsl(32 65% 50%)"
+  },
+  {
+    "id": "P18",
+    "code": "GSL-02",
+    "name": "Fascicolo Sanitario",
+    "contractId": "GSL",
+    "color": "hsl(169 65% 50%)"
+  },
+  {
+    "id": "P19",
+    "code": "GSL-03",
+    "name": "Telemedicina",
+    "contractId": "GSL",
+    "color": "hsl(306 65% 50%)"
+  },
+  {
+    "id": "P20",
+    "code": "GSL-04",
+    "name": "Analytics Clinici",
+    "contractId": "GSL",
+    "color": "hsl(83 65% 50%)"
+  },
+  {
+    "id": "P21",
+    "code": "LGI-01",
+    "name": "Tracking Spedizioni",
+    "contractId": "LGI",
+    "color": "hsl(220 65% 50%)"
+  },
+  {
+    "id": "P22",
+    "code": "LGI-02",
+    "name": "WMS Magazzini",
+    "contractId": "LGI",
+    "color": "hsl(357 65% 50%)"
+  },
+  {
+    "id": "P23",
+    "code": "LGI-03",
+    "name": "App Corrieri",
+    "contractId": "LGI",
+    "color": "hsl(134 65% 50%)"
+  },
+  {
+    "id": "P24",
+    "code": "LGI-04",
+    "name": "Ottimizzazione Rotte",
+    "contractId": "LGI",
+    "color": "hsl(271 65% 50%)"
+  },
+  {
+    "id": "P25",
+    "code": "MML-01",
+    "name": "Shop Online",
+    "contractId": "MML",
+    "color": "hsl(48 65% 50%)"
+  },
+  {
+    "id": "P26",
+    "code": "MML-02",
+    "name": "PIM Prodotti",
+    "contractId": "MML",
+    "color": "hsl(185 65% 50%)"
+  },
+  {
+    "id": "P27",
+    "code": "MML-03",
+    "name": "Configuratore 3D",
+    "contractId": "MML",
+    "color": "hsl(322 65% 50%)"
+  },
+  {
+    "id": "P28",
+    "code": "MML-04",
+    "name": "CRM Negozi",
+    "contractId": "MML",
+    "color": "hsl(99 65% 50%)"
+  },
+  {
+    "id": "P29",
+    "code": "EVR-01",
+    "name": "Area Clienti",
+    "contractId": "EVR",
+    "color": "hsl(236 65% 50%)"
+  },
+  {
+    "id": "P30",
+    "code": "EVR-02",
+    "name": "Smart Metering",
+    "contractId": "EVR",
+    "color": "hsl(13 65% 50%)"
+  },
+  {
+    "id": "P31",
+    "code": "EVR-03",
+    "name": "Migrazione Cloud",
+    "contractId": "EVR",
+    "color": "hsl(150 65% 50%)"
+  },
+  {
+    "id": "P32",
+    "code": "EVR-04",
+    "name": "Portale Installatori",
+    "contractId": "EVR",
+    "color": "hsl(287 65% 50%)"
+  },
+  {
+    "id": "P33",
+    "code": "INT-01",
+    "name": "Supporto Interno",
+    "contractId": "INT",
+    "color": "hsl(64 65% 50%)"
+  },
+  {
+    "id": "P34",
+    "code": "INT-02",
+    "name": "Formazione",
+    "contractId": "INT",
+    "color": "hsl(201 65% 50%)"
+  },
+  {
+    "id": "P35",
+    "code": "INT-03",
+    "name": "R&D Prodotto",
+    "contractId": "INT",
+    "color": "hsl(338 65% 50%)"
+  },
+  {
+    "id": "P36",
+    "code": "INT-04",
+    "name": "Presales",
+    "contractId": "INT",
+    "color": "hsl(115 65% 50%)"
+  }
+]

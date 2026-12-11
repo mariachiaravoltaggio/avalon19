@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ACM",
+    "name": "Acme Retail"
+  },
+  {
+    "id": "BAD",
+    "name": "Banca Adriatica"
+  },
+  {
+    "id": "CVR",
+    "name": "Comune di Verona"
+  },
+  {
+    "id": "FNR",
+    "name": "Ferrovie Nord"
+  },
+  {
+    "id": "GSL",
+    "name": "Gruppo Salute"
+  },
+  {
+    "id": "LGI",
+    "name": "Logistica Italia"
+  },
+  {
+    "id": "MML",
+    "name": "Moda Milano"
+  },
+  {
+    "id": "EVR",
+    "name": "Energia Verde"
+  },
+  {
+    "id": "INT",
+    "name": "Interno"
+  }
+]

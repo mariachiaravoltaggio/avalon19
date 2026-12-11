@@ -1,0 +1,29 @@
+# dipendenze e build
+/node_modules
+/dist
+/tmp
+/out-tsc
+/.angular/cache
+.angular/
+
+# IDE
+/.idea
+.project
+.classpath
+*.launch
+.settings/
+*.sublime-workspace
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# varie
+npm-debug.log
+yarn-error.log
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
