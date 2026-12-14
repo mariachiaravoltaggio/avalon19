@@ -1,5 +1,6 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, resource, signal } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
+import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { ButtonModule } from 'primeng/button';
@@ -27,14 +28,39 @@ type BlockView = 'preview' | 'code';
                 <div class="flex items-center gap-2 flex-wrap">
                     <p-selectbutton [options]="viewOptions" [ngModel]="view()" (ngModelChange)="view.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" size="small" />
                     <p-selectbutton [options]="frameworkOptions" [ngModel]="framework()" (ngModelChange)="framework.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" size="small" />
-                    <p-button [icon]="copied() ? 'pi pi-check' : 'pi pi-copy'" [severity]="copied() ? 'success' : 'secondary'" text rounded size="small" (onClick)="copy()" [pTooltip]="'Copia codice ' + frameworkLabel()" tooltipPosition="bottom" />
+                    <p-button
+                        [icon]="copied() ? 'pi pi-check' : 'pi pi-copy'"
+                        [severity]="copied() ? 'success' : 'secondary'"
+                        text
+                        rounded
+                        size="small"
+                        (onClick)="copy()"
+                        [loading]="copying()"
+                        [pTooltip]="'Copia codice ' + frameworkLabel()"
+                        tooltipPosition="bottom"
+                    />
                 </div>
             </div>
             <div class="border border-t-0 border-surface rounded-b-border overflow-hidden">
                 @if (view() === 'preview') {
-                    <ng-container *ngComponentOutlet="block().component" />
+                    @if (component.value(); as cmp) {
+                        <ng-container *ngComponentOutlet="cmp" />
+                    } @else if (component.error()) {
+                        <div class="p-6 text-red-500">Anteprima non disponibile.</div>
+                    } @else {
+                        <div class="h-64 flex items-center justify-center text-surface-400"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+                    }
                 } @else {
-                    <pre class="m-0 p-6 overflow-auto text-sm leading-relaxed bg-surface-50 dark:bg-surface-950 text-surface-800 dark:text-surface-100" style="max-height: 40rem"><code>{{ code() }}</code></pre>
+                    @if (framework() === 'angular') {
+                        <div class="px-6 py-2 text-xs text-surface-500 bg-surface-100 dark:bg-surface-800 border-b border-surface">Adattato al progetto: Angular 19, PrimeNG 19, Tailwind 3</div>
+                    }
+                    @if (codeRes.value(); as c) {
+                        <pre class="m-0 p-6 overflow-auto text-sm leading-relaxed bg-surface-50 dark:bg-surface-950 text-surface-800 dark:text-surface-100" style="max-height: 40rem"><code>{{ c[framework()] }}</code></pre>
+                    } @else if (codeRes.error()) {
+                        <div class="p-6 text-red-500">Codice non disponibile.</div>
+                    } @else {
+                        <div class="h-40 flex items-center justify-center text-surface-400"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+                    }
                 }
             </div>
         </div>
@@ -49,6 +75,11 @@ export class BlockViewer {
 
     copied = signal(false);
 
+    copying = signal(false);
+
+    /** chiesto il codice almeno una volta (vista Code o copia) */
+    private wantCode = signal(false);
+
     readonly viewOptions = [
         { label: 'Preview', value: 'preview' },
         { label: 'Code', value: 'code' }
@@ -59,16 +90,27 @@ export class BlockViewer {
         { label: 'React', value: 'react' }
     ];
 
-    code = computed(() => this.block().code[this.framework()]);
+    /** componente dell'anteprima, importato in modo lazy */
+    readonly component = resource({ request: () => this.block(), loader: ({ request }) => request.loadComponent() });
+
+    /** codice Angular/React, letto da public/blocks-code solo quando serve */
+    readonly codeRes = httpResource<Record<BlockFramework, string>>(() => (this.view() === 'code' || this.wantCode() ? this.block().codeUrl : undefined));
 
     frameworkLabel = computed(() => (this.framework() === 'angular' ? 'Angular' : 'React'));
 
     private resetTimer?: ReturnType<typeof setTimeout>;
 
     async copy() {
-        await navigator.clipboard.writeText(this.code());
-        this.copied.set(true);
-        clearTimeout(this.resetTimer);
-        this.resetTimer = setTimeout(() => this.copied.set(false), 2000);
+        this.wantCode.set(true);
+        this.copying.set(true);
+        try {
+            const code = this.codeRes.value() ?? (await fetch(this.block().codeUrl).then((r) => r.json()));
+            await navigator.clipboard.writeText(code[this.framework()]);
+            this.copied.set(true);
+            clearTimeout(this.resetTimer);
+            this.resetTimer = setTimeout(() => this.copied.set(false), 2000);
+        } finally {
+            this.copying.set(false);
+        }
     }
 }

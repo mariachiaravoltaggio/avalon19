@@ -59,7 +59,12 @@ interface Section {
                 </div>
             }
             @for (block of section.blocks; track block.name) {
-                <block-viewer [block]="block" />
+                <!-- anteprima creata solo quando il blocco entra nello schermo -->
+                @defer (on viewport) {
+                    <block-viewer [block]="block" />
+                } @placeholder {
+                    <div class="mb-12 h-96 rounded-border border border-surface bg-surface-0 dark:bg-surface-900 flex items-center justify-center text-surface-400">{{ block.title }}</div>
+                }
             }
         } @empty {
             <div class="card text-center text-surface-500">Nessun blocco disponibile in questa sezione.</div>

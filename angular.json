@@ -70,7 +70,8 @@
                             "buildTarget": "avalon-ng:build:production"
                         },
                         "development": {
-                            "buildTarget": "avalon-ng:build:development"
+                            "buildTarget": "avalon-ng:build:development",
+                            "proxyConfig": "proxy.conf.json"
                         }
                     },
                     "defaultConfiguration": "development"

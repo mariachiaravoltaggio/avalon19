@@ -1,0 +1,15 @@
+# PostgreSQL per sviluppo: docker compose up -d
+# (porta 5434 per non scontrarsi con un PostgreSQL già installato sulla 5432)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: timesheet
+      POSTGRES_USER: timesheet
+      POSTGRES_PASSWORD: timesheet
+    ports:
+      - "5434:5432"
+    volumes:
+      - timesheet-db:/var/lib/postgresql/data
+volumes:
+  timesheet-db:

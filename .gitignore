@@ -27,3 +27,10 @@ yarn-error.log
 .env.*
 .DS_Store
 Thumbs.db
+
+# export PrimeBlocks (codice con licenza)
+primeblocks-code.json
+
+# blocchi PrimeBlocks generati (codice con licenza): da non pubblicare finché il repository è pubblico
+/src/app/pages/blocks/premium/
+/public/blocks-code/

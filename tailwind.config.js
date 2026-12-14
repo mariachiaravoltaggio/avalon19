@@ -3,7 +3,8 @@ import PrimeUI from 'tailwindcss-primeui';
 
 export default {
     darkMode: ['selector', '[class*="app-dark"]'],
-    content: ['./index.html', './src/**/*.{js,ts}', './public/**/*.json'],
+    // public/blocks-code: solo codice da copiare (anche React/Tailwind 4), non va scansionato
+    content: ['./index.html', './src/**/*.{js,ts}', './public/**/*.json', '!./public/blocks-code/**'],
     plugins: [PrimeUI],
     theme: {
         screens: {
