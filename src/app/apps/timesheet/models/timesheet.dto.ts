@@ -37,8 +37,8 @@ export interface CurrentUserDto {
     /** admin = tutti i progetti in lettura e scrittura; consultant = solo il proprio timesheet */
     role: 'admin' | 'user' | 'consultant';
     /**
-     * Se valorizzato l'utente è quella persona (consulente): /employees e /months restituiscono solo lei,
-     * /projects e /contracts solo i progetti a cui è assegnata.
+     * Se valorizzato (utente non admin) l'utente è quella persona: /employees e /months restituiscono solo lei;
+     * /contracts i contratti dei progetti a cui è assegnata, /projects tutti i progetti di quei contratti.
      */
     employeeId?: number | null;
     /** false = sola lettura su tutto il timesheet */

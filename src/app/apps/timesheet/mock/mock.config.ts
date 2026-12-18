@@ -13,7 +13,7 @@ export interface MockUser {
     name: string;
     description: string;
     role: 'admin' | 'user' | 'consultant';
-    /** consulente: la persona che corrisponde all'utente (vede solo se stessa) */
+    /** persona che corrisponde all'utente: vede solo se stessa, con tutti i progetti dei contratti in cui lavora */
     employeeId?: number;
     canWrite: boolean;
     /** progetti per cui l'utente non ha il claim (né lettura né scrittura) */

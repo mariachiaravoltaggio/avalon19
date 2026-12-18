@@ -98,9 +98,9 @@ public enum UserRole
 {
     /// <summary>Vede e modifica tutto.</summary>
     Admin,
-    /// <summary>Vede i progetti concessi (contratti, progetti, esclusioni).</summary>
+    /// <summary>Vede i progetti concessi (contratti, progetti, esclusioni). Se collegato a una persona (EmployeeId): come il consulente.</summary>
     User,
-    /// <summary>Vede solo il proprio timesheet (EmployeeId).</summary>
+    /// <summary>Vede solo il proprio timesheet (EmployeeId), con tutti i progetti dei contratti in cui lavora.</summary>
     Consultant
 }
 
@@ -111,7 +111,7 @@ public class AppUser
     public required string Name { get; set; }
     public UserRole Role { get; set; }
     public bool CanWrite { get; set; }
-    /// <summary>Consulente: la persona che corrisponde all'utente.</summary>
+    /// <summary>Persona che corrisponde all'utente: se valorizzata (e non admin) l'utente vede solo il proprio timesheet.</summary>
     public int? EmployeeId { get; set; }
     /// <summary>Utente con accesso a tutti i contratti (meno le esclusioni).</summary>
     public bool AllContracts { get; set; }

@@ -116,6 +116,19 @@ public class TimesheetApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Person_user_sees_all_projects_of_the_contracts_he_works_on()
+    {
+        // Paolo Verdi (21): P5 (BAD), P10 (CVR), P34 (INT, BAD, CVR) -> contratti BAD, CVR, INT con tutti i loro progetti
+        var contracts = await _factory.As("viewer").GetFromJsonAsync<List<ContractDto>>("/api/timesheet/contracts");
+        var projects = await _factory.As("viewer").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
+        Assert.Equal(["BAD", "CVR", "INT"], contracts!.Select(c => c.Id).Order());
+        Assert.Contains(projects!, p => p.Id == "P6"); // BAD, non assegnato a lui
+        Assert.DoesNotContain(projects!, p => p.Id == "P1"); // solo ACM
+        Assert.Equal(["INT"], projects!.Single(p => p.Id == "P16").ContractIds); // FNR non visibile
+        Assert.Equal(["BAD", "CVR", "INT"], projects!.Single(p => p.Id == "P34").ContractIds);
+    }
+
+    [Fact]
     public async Task Restricted_intervals_are_masked()
     {
         var day = await DayAsync("editor");

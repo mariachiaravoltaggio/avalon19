@@ -39,7 +39,7 @@ Backend del timesheet Angular (`/apps/timesheet`). Implementa il contratto descr
 | `admin` Anna Conti | admin | tutto | sì |
 | `editor` Marco Neri | user | tutti i contratti tranne P7, P8, P30 | sì |
 | `contracts` Giulia Russo | user | contratti BAD, CVR, INT | sì |
-| `viewer` Paolo Verdi | consultant | solo se stesso (persona 21) | no |
+| `viewer` Paolo Verdi | consultant | solo se stesso (persona 21), con tutti i progetti dei contratti in cui lavora (BAD, CVR, INT) | no |
 
 ## Regole
 
@@ -50,7 +50,11 @@ Backend del timesheet Angular (`/apps/timesheet`). Implementa il contratto descr
   restano nascoste. Un permesso sul singolo progetto copre il progetto su tutti i suoi contratti.
 - In scrittura `contractId` si può omettere solo se l'utente vede il progetto su un solo contratto (lo ricava il server);
   altrimenti 400. Contratto senza progetto, o progetto che non fa parte del contratto: 400.
-- Le persone visibili sono: tutte per l'admin; se stesso per il consulente; per gli altri, chi ha almeno un progetto accessibile.
+- Un utente non admin collegato a una persona (`users.employee_id`) vede solo il proprio timesheet. I suoi contratti
+  sono quelli dei progetti a cui la persona è assegnata, e di quei contratti vede tutti i progetti
+  (permessi e contratti concessi all'utente non contano; le esclusioni sì).
+- Le persone visibili sono: tutte per l'admin; se stesso per chi è collegato a una persona; nessuna per il consulente
+  senza persona; per gli altri, chi ha almeno un progetto accessibile.
 - Gli intervalli delle coppie senza claim vengono restituiti come `{ projectId: null, contractId: null, start, end, restricted: true }`.
 - `PUT` e `bulk` sostituiscono solo gli intervalli accessibili; quelli nascosti restano.
   Se gli orari si sovrappongono a fasce nascoste, o si segna presenza/assenza su una giornata

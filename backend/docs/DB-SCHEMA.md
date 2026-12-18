@@ -166,9 +166,9 @@ erDiagram
 |---|---|---|---|
 | id | varchar(200) | no | PK |
 | name | varchar(200) | no | |
-| role | varchar(20) | no | `Admin` (tutto), `User` (progetti concessi), `Consultant` (solo se stesso) |
+| role | varchar(20) | no | `Admin` (tutto), `User` (progetti concessi), `Consultant` (solo se stesso: richiede `employee_id`) |
 | can_write | boolean | no | false = sola lettura |
-| employee_id | integer | sì | FK → employees.id, SET NULL; per il consulente è la sua persona |
+| employee_id | integer | sì | FK → employees.id, SET NULL. Se valorizzato (utente non admin) l'utente vede solo questa persona, con tutti i progetti dei contratti dei suoi progetti |
 | all_contracts | boolean | no | accesso a tutti i contratti, tolte le esclusioni |
 
 **user_contract_grants**: l'utente vede le coppie di quel contratto (le ore che un progetto condiviso ha su altri contratti restano nascoste).

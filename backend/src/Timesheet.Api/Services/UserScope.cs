@@ -53,23 +53,24 @@ public class UserScopeProvider(TimesheetDbContext db, IHttpContextAccessor http)
         var assignments = await db.EmployeeProjects.AsNoTracking().Select(x => new { x.EmployeeId, x.ProjectId }).ToListAsync(ct);
         var employeeIds = await db.Employees.AsNoTracking().Select(e => e.Id).ToListAsync(ct);
 
+        // utente collegato a una persona (non admin): vede solo se stesso, sui contratti in cui lavora
+        var person = user.Role != UserRole.Admin ? user.EmployeeId : null;
         HashSet<WorkItem> items;
-        switch (user.Role)
+        if (user.Role == UserRole.Admin) items = allItems.ToHashSet();
+        else if (person is not null)
         {
-            case UserRole.Admin:
-                items = allItems.ToHashSet();
-                break;
-            case UserRole.Consultant:
-                // solo se stesso e i progetti a cui è assegnato, su tutti i loro contratti
-                var own = assignments.Where(a => a.EmployeeId == user.EmployeeId).Select(a => a.ProjectId).ToHashSet();
-                items = allItems.Where(i => own.Contains(i.ProjectId)).ToHashSet();
-                break;
-            default:
-                // contratto concesso: le sue coppie; progetto concesso: il progetto su tutti i suoi contratti
-                var contracts = user.ContractGrants.Select(g => g.ContractId).ToHashSet();
-                var granted = user.ProjectGrants.Select(g => g.ProjectId).ToHashSet();
-                items = allItems.Where(i => user.AllContracts || contracts.Contains(i.ContractId) || granted.Contains(i.ProjectId)).ToHashSet();
-                break;
+            // contratti dei progetti a cui la persona è assegnata, con tutti i progetti di quei contratti
+            var own = assignments.Where(a => a.EmployeeId == person).Select(a => a.ProjectId).ToHashSet();
+            var ownContracts = allItems.Where(i => own.Contains(i.ProjectId)).Select(i => i.ContractId).ToHashSet();
+            items = allItems.Where(i => ownContracts.Contains(i.ContractId)).ToHashSet();
+        }
+        else if (user.Role == UserRole.Consultant) items = []; // consulente senza persona collegata: niente
+        else
+        {
+            // contratto concesso: le sue coppie; progetto concesso: il progetto su tutti i suoi contratti
+            var contracts = user.ContractGrants.Select(g => g.ContractId).ToHashSet();
+            var granted = user.ProjectGrants.Select(g => g.ProjectId).ToHashSet();
+            items = allItems.Where(i => user.AllContracts || contracts.Contains(i.ContractId) || granted.Contains(i.ProjectId)).ToHashSet();
         }
         // esclusioni esplicite (per progetto, su tutti i contratti) valgono per tutti tranne l'admin
         if (user.Role != UserRole.Admin)
@@ -78,11 +79,13 @@ public class UserScopeProvider(TimesheetDbContext db, IHttpContextAccessor http)
             items.RemoveWhere(i => denied.Contains(i.ProjectId));
         }
         var projects = items.Select(i => i.ProjectId).ToHashSet();
-        // persone: tutte per l'admin; se stesso per il consulente; altrimenti chi ha almeno un progetto visibile
+        // persone: tutte per l'admin; se stesso per chi è collegato a una persona; nessuna per il consulente senza persona;
+        // altrimenti chi ha almeno un progetto visibile
         HashSet<int> employees = user.Role switch
         {
             UserRole.Admin => employeeIds.ToHashSet(),
-            UserRole.Consultant => user.EmployeeId is int self ? [self] : [],
+            _ when person is int self => [self],
+            UserRole.Consultant => [],
             _ => assignments.Where(a => projects.Contains(a.ProjectId)).Select(a => a.EmployeeId).ToHashSet()
         };
 

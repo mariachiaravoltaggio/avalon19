@@ -35,7 +35,7 @@
     {
         "id": "viewer",
         "name": "Paolo Verdi",
-        "description": "Consulente: vede solo il proprio timesheet (sola lettura)",
+        "description": "Consulente: vede solo il proprio timesheet, con tutti i progetti dei contratti in cui lavora (sola lettura)",
         "role": "consultant",
         "canWrite": false,
         "employeeId": 21,

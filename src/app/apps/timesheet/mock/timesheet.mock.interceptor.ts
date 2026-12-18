@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpEvent, HttpHandlerFn, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Observable, delay, filter, forkJoin, from, map, of, switchMap, throwError } from 'rxjs';
+import { Observable, delay, filter, forkJoin, from, map, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { TIMESHEET_API_URL } from '../api/timesheet.api';
 import { BulkSaveRequest, ContractDto, CurrentUserDto, EmployeeDto, MonthTimesheetDto, ProjectDto, SaveDayRequest } from '../models/timesheet.dto';
 import type { MockAccess, MockConflict, TimesheetMockDb } from './timesheet.mock-db';
@@ -111,12 +111,21 @@ function forbidden(req: HttpRequest<unknown>) {
     return throwError(() => new HttpErrorResponse({ status: 403, statusText: 'Forbidden', url: req.url, error: { message: 'Utente in sola lettura' } }));
 }
 
-/** legge un file JSON di public/mock/timesheet */
+/** file JSON già letti: sono statici, si scaricano una volta sola (ricaricare la pagina dopo averli modificati) */
+const files = new Map<string, Observable<unknown>>();
+
+/** legge un file JSON di public/mock/timesheet (una sola chiamata, poi dalla cache; se fallisce riprova alla successiva) */
 function file<T>(req: HttpRequest<unknown>, next: HttpHandlerFn, name: string): Observable<T> {
-    return next(new HttpRequest('GET', `${MOCK_FILES}/${name}.json`, null, { responseType: 'json' })).pipe(
-        filter((e): e is HttpResponse<T> => e instanceof HttpResponse),
-        map((e) => e.body as T)
-    );
+    let res = files.get(name);
+    if (!res) {
+        res = next(new HttpRequest('GET', `${MOCK_FILES}/${name}.json`, null, { responseType: 'json' })).pipe(
+            filter((e): e is HttpResponse<unknown> => e instanceof HttpResponse),
+            map((e) => e.body),
+            shareReplay(1)
+        );
+        files.set(name, res);
+    }
+    return res as Observable<T>;
 }
 
 /** anagrafica dipendenti, letta dal file mock */
@@ -147,22 +156,27 @@ function scope(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<Scope
     return forkJoin([user(req, next), file<ProjectDto[]>(req, next, 'projects'), employees(req, next)]).pipe(
         map(([u, projects, all]) => {
             const contractsOf = new Map(projects.map((p) => [p.id, p.contractIds]));
-            const self = u.employeeId != null ? all.find((e) => e.id === u.employeeId) : undefined;
+            // utente collegato a una persona (non admin): vede solo se stesso, sui contratti dei progetti in cui lavora
+            const person = u.role !== 'admin' && u.employeeId != null;
+            const self = person ? all.find((e) => e.id === u.employeeId) : undefined;
+            const ownContracts = new Set((self?.projectIds ?? []).reduce<string[]>((acc, p) => acc.concat(contractsOf.get(p) ?? []), []));
             const denied = new Set(u.role === 'admin' ? [] : (u.deniedProjectIds ?? []));
             const items = new Set<string>();
             for (const p of projects) {
                 if (denied.has(p.id)) continue;
-                // consulente: solo i progetti a cui è assegnato (su tutti i loro contratti)
-                if (u.role !== 'admin' && u.employeeId != null && !self?.projectIds.includes(p.id)) continue;
                 for (const c of p.contractIds) {
+                    // persona: tutti i progetti dei suoi contratti
+                    if (person && !ownContracts.has(c)) continue;
+                    // consulente senza persona collegata: niente
+                    if (!person && u.role === 'consultant') continue;
                     // utente con contratti limitati: solo le coppie di quei contratti
-                    if (u.role !== 'admin' && u.allowedContractIds && !u.allowedContractIds.includes(c)) continue;
+                    if (!person && u.role !== 'admin' && u.allowedContractIds && !u.allowedContractIds.includes(c)) continue;
                     items.add(workItemKey(c, p.id));
                 }
             }
             const visibleProjects = new Set([...items].map((k) => k.split('|')[1]));
-            // admin: tutti; consulente: solo se stesso; altrimenti chi ha almeno un progetto visibile
-            const visible = u.role === 'admin' ? all : u.employeeId != null ? (self ? [self] : []) : all.filter((e) => e.projectIds.some((p) => visibleProjects.has(p)));
+            // admin: tutti; persona: solo se stessa; consulente senza persona: nessuno; altrimenti chi ha almeno un progetto visibile
+            const visible = u.role === 'admin' ? all : person ? (self ? [self] : []) : u.role === 'consultant' ? [] : all.filter((e) => e.projectIds.some((p) => visibleProjects.has(p)));
             return { user: u, items, projects: visibleProjects, contractsOf, visible, all };
         })
     );
