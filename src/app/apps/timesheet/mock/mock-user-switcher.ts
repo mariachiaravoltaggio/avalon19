@@ -1,4 +1,4 @@
-import { Component, output, signal } from '@angular/core';
+import { Component, effect, output, signal } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { SelectModule } from 'primeng/select';
@@ -43,6 +43,14 @@ export class MockUserSwitcher {
 
     /** l'utente simulato è cambiato: ricaricare i dati */
     changed = output<string>();
+
+    constructor() {
+        // utente salvato che non esiste più (es. rimosso da mock-users.json): si passa al primo della lista
+        effect(() => {
+            const list = this.users.value();
+            if (list.length && !list.some((u) => u.id === this.userId())) this.select(list[0].id);
+        });
+    }
 
     select(id: string) {
         if (!id || id === this.userId()) return;

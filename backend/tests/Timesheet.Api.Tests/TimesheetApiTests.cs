@@ -62,7 +62,7 @@ public class TimesheetApiTests : IAsyncLifetime
         var json = await _factory.As("viewer").GetStringAsync("/api/timesheet/me");
         var me = JsonDocument.Parse(json).RootElement;
         Assert.Equal("consultant", me.GetProperty("role").GetString());
-        Assert.False(me.GetProperty("canWrite").GetBoolean());
+        Assert.True(me.GetProperty("canWrite").GetBoolean());
         Assert.Equal(21, me.GetProperty("employeeId").GetInt32());
     }
 
@@ -192,8 +192,21 @@ public class TimesheetApiTests : IAsyncLifetime
     [Fact]
     public async Task Read_only_user_cannot_write()
     {
-        var response = await _factory.As("viewer").PutAsJsonAsync($"/api/timesheet/employees/21/days/{Date}", Worked(("P5", "09:00", "13:00")));
+        var response = await _factory.As("reader").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}", Worked(("P2", "09:00", "13:00")));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Person_user_can_write_only_his_own_days()
+    {
+        var client = _factory.As("viewer");
+        // P34 è su INT, BAD e CVR: il contratto va indicato
+        (await client.PutAsJsonAsync($"/api/timesheet/employees/21/days/{Date}", WorkedOn(("BAD", "P5", "09:00", "13:00"), ("CVR", "P34", "14:00", "18:00")))).EnsureSuccessStatusCode();
+        var day = await DayAsync("viewer", employeeId: 21);
+        Assert.Equal(["BAD", "CVR"], day!.Intervals.Select(i => i.ContractId).ToArray());
+
+        var other = await client.PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}", Worked(("P2", "09:00", "13:00")));
+        Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
     }
 
     [Fact]

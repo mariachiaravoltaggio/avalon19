@@ -20,24 +20,11 @@
         ]
     },
     {
-        "id": "contracts",
-        "name": "Giulia Russo",
-        "description": "Solo i suoi contratti: Banca Adriatica, Comune di Verona, Interno (lettura e scrittura)",
-        "role": "user",
-        "canWrite": true,
-        "allowedContractIds": [
-            "BAD",
-            "CVR",
-            "INT"
-        ],
-        "deniedProjectIds": []
-    },
-    {
         "id": "viewer",
         "name": "Paolo Verdi",
-        "description": "Consulente: vede solo il proprio timesheet, con tutti i progetti dei contratti in cui lavora (sola lettura)",
+        "description": "Consulente: vede e compila solo il proprio timesheet, con tutti i progetti dei contratti in cui lavora",
         "role": "consultant",
-        "canWrite": false,
+        "canWrite": true,
         "employeeId": 21,
         "deniedProjectIds": []
     }

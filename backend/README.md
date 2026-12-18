@@ -31,15 +31,14 @@ Backend del timesheet Angular (`/apps/timesheet`). Implementa il contratto descr
 
 - **Produzione**: JWT bearer (`Auth:Authority`, `Auth:Audience`). Il claim `sub` deve corrispondere a
   `users.id`; se l'utente non è in tabella la risposta è 403.
-- **Sviluppo**: header `X-Debug-User` (`admin`, `editor`, `contracts`, `viewer`); senza header vale
+- **Sviluppo**: header `X-Debug-User` (`admin`, `editor`, `viewer`); senza header vale
   `Auth:DevUser`. Il frontend lo invia dalla select utenti. Questo header non è mai accettato fuori da Development.
 
 | Utente | Ruolo | Visibilità | Scrittura |
 |---|---|---|---|
 | `admin` Anna Conti | admin | tutto | sì |
 | `editor` Marco Neri | user | tutti i contratti tranne P7, P8, P30 | sì |
-| `contracts` Giulia Russo | user | contratti BAD, CVR, INT | sì |
-| `viewer` Paolo Verdi | consultant | solo se stesso (persona 21), con tutti i progetti dei contratti in cui lavora (BAD, CVR, INT) | no |
+| `viewer` Paolo Verdi | consultant | solo se stesso (persona 21), con tutti i progetti dei contratti in cui lavora (BAD, CVR, INT) | sì, solo le proprie giornate |
 
 ## Regole
 

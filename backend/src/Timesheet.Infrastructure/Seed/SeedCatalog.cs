@@ -87,7 +87,6 @@ internal static class SeedCatalog
     [
         ("admin", "Anna Conti", "Admin", true, null, true, [], []),
         ("editor", "Marco Neri", "User", true, null, true, [], ["P7", "P8", "P30"]),
-        ("contracts", "Giulia Russo", "User", true, null, false, ["BAD", "CVR", "INT"], []),
-        ("viewer", "Paolo Verdi", "Consultant", false, 21, false, [], [])
+        ("viewer", "Paolo Verdi", "Consultant", true, 21, false, [], [])
     ];
 }
