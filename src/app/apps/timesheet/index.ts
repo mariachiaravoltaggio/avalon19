@@ -693,20 +693,19 @@ export class Timesheet {
     contractOptions = computed(() =>
         this.store.contracts().map((c) => {
             const projects = this.store.projectsOfContract(c.id);
-            return { ...c, projects: projects.length, people: this.store.employees().filter((e) => e.projectIds.some((p) => projects.includes(p))).length };
+            return { ...c, projects: projects.length, people: this.store.employees().filter((e) => e.contractIds.includes(c.id)).length };
         })
     );
 
-    /** progetti raggruppati per contratto, con il numero di persone assegnate (un progetto su più contratti compare in ognuno) */
+    /** progetti raggruppati per contratto, con il numero di persone assegnate al contratto (un progetto su più contratti compare in ognuno) */
     projectFilterGroups = computed<ProjectGroup[]>(() => {
         const groups = new Map<string, ProjectGroup>();
         const employees = this.store.employees();
         for (const p of this.store.projects()) {
-            const people = employees.filter((e) => e.projectIds.includes(p.id)).length;
             for (const c of p.contractIds) {
                 const label = this.store.contractName(c);
                 if (!groups.has(label)) groups.set(label, { label, items: [] });
-                groups.get(label)!.items.push({ ...p, people });
+                groups.get(label)!.items.push({ ...p, people: employees.filter((e) => e.contractIds.includes(c)).length });
             }
         }
         return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -802,8 +801,9 @@ export class Timesheet {
             person !== null
                 ? this.data().filter((r) => r.employee.id === person)
                 : this.data().filter(({ employee: e }) => {
-                      if (mode === 'contract' && contract && !e.projectIds.some((p) => this.contractProjects().includes(p))) return false;
-                      if (mode === 'project' && project && !e.projectIds.includes(project)) return false;
+                      // persone assegnate al contratto / a un contratto del progetto
+                      if (mode === 'contract' && contract && !e.contractIds.includes(contract)) return false;
+                      if (mode === 'project' && project && !e.contractIds.some((c) => this.store.project(project).contractIds.includes(c))) return false;
                       return !q || e.name.toLowerCase().includes(q) || e.role.toLowerCase().includes(q);
                   });
         // filtro contratto/progetto: nelle celle solo le ore registrate su quel contratto / quel progetto
@@ -826,21 +826,21 @@ export class Timesheet {
     grandTotal = computed(() => this.rows().reduce((s, r) => s + r.total, 0));
 
     /**
-     * select dell'editor: coppie contratto+progetto, prima quelle dei progetti assegnati alla persona
-     * (su ogni loro contratto); con un filtro attivo solo le coppie del filtro
+     * select dell'editor: coppie contratto+progetto dei contratti assegnati alla persona, un gruppo per contratto;
+     * con un filtro attivo solo le coppie del filtro
      */
     editorItemGroups = computed<WorkItemGroup[]>(() => {
         const e = this.selected()?.employee;
         if (!e) return [];
         const filter = this.activeFilter();
         const items = this.store.workItems().filter((i) => matchesFilter(filter, i));
-        return workItemGroupsFor(items, e.projectIds, 'Assegnati a ' + e.name.split(' ')[0]);
+        return workItemGroupsFor(items, e.contractIds);
     });
 
-    /** tutte le coppie visibili (per mostrare le righe bloccate) */
+    /** tutte le coppie visibili (per mostrare le righe bloccate, anche su contratti non più assegnati) */
     editorAllItemGroups = computed<WorkItemGroup[]>(() => {
         const e = this.selected()?.employee;
-        return e ? workItemGroupsFor(this.store.workItems(), e.projectIds, 'Assegnati a ' + e.name.split(' ')[0]) : [];
+        return e ? workItemGroupsFor(this.store.workItems(), e.contractIds, 'Contratti non assegnati') : [];
     });
 
     readonly rowKey = rowKey;
@@ -1020,15 +1020,12 @@ export class Timesheet {
         const last = rows[rows.length - 1];
         const start = (last && toMinutes(last.end)) ?? 9 * 60;
         const end = Math.min(start + 60, 23 * 60 + 45);
-        // contratto+progetto proposto: ultima riga modificabile, poi un progetto assegnato (nel filtro), poi la prima coppia del filtro
+        // contratto+progetto proposto: ultima riga modificabile, altrimenti la prima coppia dei contratti della persona (nel filtro)
         const filter = this.activeFilter();
-        const items = this.store.workItems().filter((i) => matchesFilter(filter, i));
+        const assigned = this.selected()?.employee.contractIds ?? [];
+        const items = this.store.workItems().filter((i) => matchesFilter(filter, i) && assigned.includes(i.contractId));
         const lastEditable = [...rows].reverse().find((r) => !r.locked && r.projectId && r.contractId);
-        const assigned = this.selected()?.employee.projectIds ?? [];
-        const item =
-            (lastEditable && items.find((i) => i.projectId === lastEditable.projectId && i.contractId === lastEditable.contractId)) ??
-            items.find((i) => assigned.includes(i.projectId)) ??
-            items[0];
+        const item = (lastEditable && items.find((i) => i.projectId === lastEditable.projectId && i.contractId === lastEditable.contractId)) ?? items[0];
         this.draftRows.set([...rows, { projectId: item?.projectId ?? '', contractId: item?.contractId ?? '', start: this.clock(start), end: this.clock(end) }]);
     }
 

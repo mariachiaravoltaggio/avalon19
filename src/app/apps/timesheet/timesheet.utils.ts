@@ -120,12 +120,28 @@ export function rowDuration(row: DraftRow): string {
     return a !== null && b !== null && b > a ? fmt(b - a) : '—';
 }
 
-/** Coppie contratto+progetto divise in "assegnati" (progetti della persona, su ogni loro contratto) e "altri" per la select. */
-export function workItemGroupsFor(items: WorkItem[], assigned: string[], assignedLabel: string): WorkItemGroup[] {
-    return [
-        { label: assignedLabel, items: items.filter((i) => assigned.includes(i.projectId)) },
-        { label: 'Altri progetti', items: items.filter((i) => !assigned.includes(i.projectId)) }
-    ].filter((g) => g.items.length);
+/**
+ * Coppie contratto+progetto per la select, un gruppo per contratto: solo quelle dei contratti indicati
+ * (i contratti della persona); con othersLabel le altre finiscono in un ultimo gruppo (per mostrare righe già salvate).
+ */
+export function workItemGroupsFor(items: WorkItem[], contractIds: string[], othersLabel?: string): WorkItemGroup[] {
+    const groups: WorkItemGroup[] = [];
+    const others: WorkItem[] = [];
+    for (const i of items) {
+        if (!contractIds.includes(i.contractId)) {
+            others.push(i);
+            continue;
+        }
+        let g = groups.find((x) => x.label === i.contract);
+        if (!g) groups.push((g = { label: i.contract, items: [] }));
+        g.items.push(i);
+    }
+    return othersLabel && others.length ? [...groups, { label: othersLabel, items: others }] : groups;
+}
+
+/** contratti in comune tra le persone (tutti quelli indicati se non ce ne sono) */
+export function commonContracts(employees: { contractIds: string[] }[]): string[] {
+    return employees.length ? employees.slice(1).reduce((acc, e) => acc.filter((c) => e.contractIds.includes(c)), employees[0].contractIds) : [];
 }
 
 /** minuti -> "hh:mm" (es. 07:30, 152:15) per la griglia */

@@ -39,15 +39,16 @@ public class Employee
     public required string FirstName { get; set; }
     public required string LastName { get; set; }
     public required string Role { get; set; }
-    /// <summary>Progetti a cui la persona è assegnata.</summary>
-    public List<EmployeeProject> Projects { get; set; } = [];
+    /// <summary>Contratti a cui la persona è assegnata: può lavorare su tutti i loro progetti.</summary>
+    public List<EmployeeContract> Contracts { get; set; } = [];
 }
 
-public class EmployeeProject
+/// <summary>Assegnazione persona -> contratto. Le ore della persona si registrano solo sui suoi contratti.</summary>
+public class EmployeeContract
 {
     public int EmployeeId { get; set; }
-    public required string ProjectId { get; set; }
-    public Project? Project { get; set; }
+    public required string ContractId { get; set; }
+    public Contract? Contract { get; set; }
 }
 
 /// <summary>Worked = giornata con orari; le altre sono giornate segnate senza orari.</summary>

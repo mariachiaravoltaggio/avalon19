@@ -94,9 +94,7 @@ public class TimesheetApiTests : IAsyncLifetime
     public async Task Editor_does_not_see_denied_projects()
     {
         var projects = await _factory.As("editor").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
-        var employees = await _factory.As("editor").GetFromJsonAsync<List<EmployeeDto>>("/api/timesheet/employees");
         Assert.DoesNotContain(projects!, p => p.Id is "P7" or "P8" or "P30");
-        Assert.DoesNotContain(employees!.SelectMany(e => e.ProjectIds), p => p is "P7" or "P8" or "P30");
     }
 
     [Fact]
@@ -118,7 +116,7 @@ public class TimesheetApiTests : IAsyncLifetime
     [Fact]
     public async Task Person_user_sees_all_projects_of_the_contracts_he_works_on()
     {
-        // Paolo Verdi (21): P5 (BAD), P10 (CVR), P34 (INT, BAD, CVR) -> contratti BAD, CVR, INT con tutti i loro progetti
+        // Paolo Verdi (21) è assegnato ai contratti BAD, CVR, INT: vede tutti i loro progetti
         var contracts = await _factory.As("viewer").GetFromJsonAsync<List<ContractDto>>("/api/timesheet/contracts");
         var projects = await _factory.As("viewer").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
         Assert.Equal(["BAD", "CVR", "INT"], contracts!.Select(c => c.Id).Order());
@@ -322,10 +320,34 @@ public class TimesheetApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Contract_users_see_people_of_shared_projects()
+    public async Task Contract_users_see_only_the_visible_contracts_of_people()
     {
-        // Sara Romano (4): P9 (CVR), P34 (INT, BAD, CVR), P20 (GSL, CVR)
+        // Sara Romano (4) è assegnata a CVR, INT, GSL; "contracts" vede BAD, CVR, INT
         var employees = await _factory.As("contracts").GetFromJsonAsync<List<EmployeeDto>>("/api/timesheet/employees");
-        Assert.Equal(["P20", "P34", "P9"], employees!.Single(e => e.Id == 4).ProjectIds.Order());
+        Assert.Equal(["CVR", "INT"], employees!.Single(e => e.Id == 4).ContractIds);
+        // Silvia Moretti (18): BAD, ACM -> visibile per BAD
+        Assert.Equal(["BAD"], employees!.Single(e => e.Id == 18).ContractIds);
+        // Federico Giordano (15): solo EVR -> non visibile
+        Assert.DoesNotContain(employees!, e => e.Id == 15);
+    }
+
+    // ------------------------------------------------------------------ persone assegnate ai contratti
+
+    [Fact]
+    public async Task Hours_on_a_contract_not_assigned_to_the_person_return_400()
+    {
+        // Silvia Moretti (18) è assegnata a BAD e ACM: anche l'admin non può registrarle ore su CVR
+        var response = await _factory.As("admin").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}", WorkedOn(("CVR", "P9", "09:00", "12:00")));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var withoutContract = await _factory.As("admin").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}", Worked(("P9", "09:00", "12:00")));
+        Assert.Equal(HttpStatusCode.BadRequest, withoutContract.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contract_is_inferred_among_the_contracts_of_the_person()
+    {
+        // P16 è su FNR e INT; Paolo Verdi (21) è assegnato solo a INT dei due
+        (await _factory.As("viewer").PutAsJsonAsync($"/api/timesheet/employees/21/days/{Date}", Worked(("P16", "09:00", "12:00")))).EnsureSuccessStatusCode();
+        Assert.Equal("INT", Assert.Single((await DayAsync("viewer", employeeId: 21))!.Intervals).ContractId);
     }
 }

@@ -43,8 +43,8 @@ export interface Employee {
     initials: string;
     firstName: string;
     lastName: string;
-    /** progetti a cui la persona è assegnata */
-    projectIds: string[];
+    /** contratti a cui la persona è assegnata: le sue ore vanno solo su questi, su qualunque loro progetto */
+    contractIds: string[];
 }
 
 /** Intervallo di lavoro su un progetto di un contratto, in minuti dalla mezzanotte. */

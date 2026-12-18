@@ -55,7 +55,7 @@ export function toEmployee(dto: EmployeeDto): Employee {
         lastName: dto.lastName,
         role: dto.role,
         initials: (dto.firstName[0] ?? '') + (dto.lastName[0] ?? ''),
-        projectIds: dto.projectIds
+        contractIds: dto.contractIds
     };
 }
 

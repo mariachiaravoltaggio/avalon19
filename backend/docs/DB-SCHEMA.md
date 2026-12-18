@@ -1,6 +1,6 @@
 # Schema del database (PostgreSQL)
 
-Ricavato dalle migrazioni (`20261214084125_Initial`, `20261217133148_ProjectsOnManyContracts`) e da `TimesheetDbContext`. Nomi in snake_case (EF Core + `UseSnakeCaseNamingConvention`).
+Ricavato dalle migrazioni (`20261214084125_Initial`, `20261217133148_ProjectsOnManyContracts`, `20261218092019_EmployeesOnContracts`) e da `TimesheetDbContext`. Nomi in snake_case (EF Core + `UseSnakeCaseNamingConvention`).
 Se cambi il modello e aggiungi una migrazione, aggiorna anche questo file.
 
 ## Diagramma
@@ -9,8 +9,8 @@ Se cambi il modello e aggiungi una migrazione, aggiorna anche questo file.
 erDiagram
     contracts ||--o{ contract_projects : "contract_id (RESTRICT)"
     projects  ||--o{ contract_projects : "project_id (CASCADE)"
-    employees ||--o{ employee_projects : "employee_id (CASCADE)"
-    projects  ||--o{ employee_projects : "project_id (CASCADE)"
+    employees ||--o{ employee_contracts : "employee_id (CASCADE)"
+    contracts ||--o{ employee_contracts : "contract_id (RESTRICT)"
     employees ||--o{ work_days : "employee_id (CASCADE)"
     work_days ||--o{ work_intervals : "work_day_id (CASCADE)"
     projects  |o--o{ work_intervals : "project_id (RESTRICT)"
@@ -43,9 +43,9 @@ erDiagram
         varchar(100) last_name
         varchar(100) role
     }
-    employee_projects {
+    employee_contracts {
         integer employee_id PK,FK
-        varchar(20) project_id PK,FK
+        varchar(20) contract_id PK,FK
     }
     work_days {
         bigint id PK "identity"
@@ -126,12 +126,12 @@ erDiagram
 | last_name | varchar(100) | no | |
 | role | varchar(100) | no | ruolo lavorativo (testo libero) |
 
-**employee_projects**: progetti assegnati a ogni persona, anche di contratti diversi. La persona può lavorare sul progetto per qualunque suo contratto.
+**employee_contracts**: contratti assegnati a ogni persona. La persona lavora su tutti i progetti dei suoi contratti, e le sue ore vanno solo su questi contratti (controllo nell'API, non nel database).
 
 | Colonna | Tipo | Null | Note |
 |---|---|---|---|
 | employee_id | integer | no | PK, FK → employees.id, CASCADE |
-| project_id | varchar(20) | no | PK, FK → projects.id, CASCADE |
+| contract_id | varchar(20) | no | PK, FK → contracts.id, RESTRICT (un contratto con persone assegnate non si cancella) |
 
 ### Timesheet
 
@@ -168,7 +168,7 @@ erDiagram
 | name | varchar(200) | no | |
 | role | varchar(20) | no | `Admin` (tutto), `User` (progetti concessi), `Consultant` (solo se stesso: richiede `employee_id`) |
 | can_write | boolean | no | false = sola lettura |
-| employee_id | integer | sì | FK → employees.id, SET NULL. Se valorizzato (utente non admin) l'utente vede solo questa persona, con tutti i progetti dei contratti dei suoi progetti |
+| employee_id | integer | sì | FK → employees.id, SET NULL. Se valorizzato (utente non admin) l'utente vede solo questa persona, con tutti i progetti dei contratti assegnati alla persona |
 | all_contracts | boolean | no | accesso a tutti i contratti, tolte le esclusioni |
 
 **user_contract_grants**: l'utente vede le coppie di quel contratto (le ore che un progetto condiviso ha su altri contratti restano nascoste).
@@ -183,7 +183,7 @@ Le tre tabelle hanno PK composta `(user_id, contract_id | project_id)`; tutte le
 |---|---|---|---|
 | ix_projects_code | projects | code | sì |
 | ix_contract_projects_project_id | contract_projects | project_id | |
-| ix_employee_projects_project_id | employee_projects | project_id | |
+| ix_employee_contracts_contract_id | employee_contracts | contract_id | |
 | ix_work_days_employee_id_date | work_days | employee_id, date | sì |
 | ix_work_intervals_work_day_id | work_intervals | work_day_id | |
 | ix_work_intervals_project_id | work_intervals | project_id | |

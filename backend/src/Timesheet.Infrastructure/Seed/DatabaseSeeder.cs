@@ -28,7 +28,7 @@ public static class DatabaseSeeder
             FirstName = e.FirstName,
             LastName = e.LastName,
             Role = e.Role,
-            Projects = e.ProjectIds.Select(p => new EmployeeProject { EmployeeId = e.Id, ProjectId = p }).ToList()
+            Contracts = e.ContractIds.Select(c => new EmployeeContract { EmployeeId = e.Id, ContractId = c }).ToList()
         }));
         db.Users.AddRange(SeedCatalog.Users.Select(u => new AppUser
         {
@@ -43,14 +43,16 @@ public static class DatabaseSeeder
         }));
         await db.SaveChangesAsync(ct);
 
-        var contractsOf = SeedCatalog.Projects.ToDictionary(p => p.Id, p => p.ContractIds);
+        // coppie contratto+progetto di ogni persona: tutti i progetti dei suoi contratti
+        string[] ItemsOf(string[] contracts) =>
+            contracts.SelectMany(c => SeedCatalog.Projects.Where(p => p.ContractIds.Contains(c)).Select(p => $"{c}|{p.Id}")).ToArray();
 
         // timesheet demo: dal primo giorno di (oggi - demoMonths + 1) fino a oggi
         var first = new DateOnly(today.Year, today.Month, 1).AddMonths(-(demoMonths - 1));
         for (var m = first; m <= today; m = m.AddMonths(1))
         {
             foreach (var e in SeedCatalog.Employees)
-                db.WorkDays.AddRange(DemoTimesheetGenerator.Month(e.Id, e.ProjectIds, contractsOf, m.Year, m.Month, today));
+                db.WorkDays.AddRange(DemoTimesheetGenerator.Month(e.Id, ItemsOf(e.ContractIds), m.Year, m.Month, today));
         }
         await db.SaveChangesAsync(ct);
     }
@@ -59,8 +61,8 @@ public static class DatabaseSeeder
 /// <summary>Port C# del generatore dei mock (timesheet.mock-db.ts).</summary>
 public static class DemoTimesheetGenerator
 {
-    /// <param name="contractsOf">contratti di ogni progetto: le ore di un progetto su più contratti vanno a uno di questi, a rotazione per giorno</param>
-    public static IEnumerable<WorkDay> Month(int employeeId, string[] projectIds, IReadOnlyDictionary<string, string[]> contractsOf, int year, int month, DateOnly today)
+    /// <param name="items">coppie "contratto|progetto" su cui la persona può lavorare (tutti i progetti dei suoi contratti)</param>
+    public static IEnumerable<WorkDay> Month(int employeeId, string[] items, int year, int month, DateOnly today)
     {
         var rand = Rng(year * 10000 + month * 100 + employeeId);
         var days = DateTime.DaysInMonth(year, month);
@@ -75,12 +77,7 @@ public static class DemoTimesheetGenerator
                 yield return new WorkDay { EmployeeId = employeeId, Date = date, Status = DayStatus.Absent, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "seed" };
                 continue;
             }
-            var intervals = GenerateDay(rand, projectIds);
-            foreach (var iv in intervals)
-            {
-                var contracts = contractsOf[iv.ProjectId!];
-                iv.ContractId = contracts[(d + employeeId) % contracts.Length];
-            }
+            var intervals = GenerateDay(rand, items);
             // ~5% delle giornate: uscita non timbrata sull'ultimo intervallo
             if (rand() < 0.05) intervals[^1].End = null;
             yield return new WorkDay { EmployeeId = employeeId, Date = date, Status = DayStatus.Worked, Intervals = intervals, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "seed" };
@@ -100,7 +97,7 @@ public static class DemoTimesheetGenerator
     }
 
     /// <summary>Entrata 8:00-9:30, pausa pranzo, 6-9 ore divise su 1, 2 o 3 progetti.</summary>
-    private static List<WorkInterval> GenerateDay(Func<double> rand, string[] projectIds)
+    private static List<WorkInterval> GenerateDay(Func<double> rand, string[] items)
     {
         int Q(int min, int max) => min + (int)Math.Floor(rand() * ((max - min) / 15 + 1)) * 15;
         var start = Q(8 * 60, 9 * 60 + 30);
@@ -111,8 +108,8 @@ public static class DemoTimesheetGenerator
         var end = lunchEnd + Math.Max(60, worked - morning);
         var total = morning + (end - lunchEnd);
 
-        var count = 1 + (int)Math.Floor(rand() * Math.Min(3, projectIds.Length));
-        var pool = projectIds.ToArray();
+        var count = 1 + (int)Math.Floor(rand() * Math.Min(3, items.Length));
+        var pool = items.ToArray();
         for (var i = pool.Length - 1; i > 0; i--)
         {
             var j = (int)Math.Floor(rand() * (i + 1));
@@ -147,6 +144,7 @@ public static class DemoTimesheetGenerator
         return list.Where(i => i.End > i.Start).ToList();
     }
 
-    private static WorkInterval Interval(string projectId, int start, int end) =>
-        new() { ProjectId = projectId, Start = TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(start)), End = TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(Math.Min(end, 24 * 60 - 1))) };
+    /// <param name="item">"contratto|progetto"</param>
+    private static WorkInterval Interval(string item, int start, int end) =>
+        new() { ContractId = item.Split('|')[0], ProjectId = item.Split('|')[1], Start = TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(start)), End = TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(Math.Min(end, 24 * 60 - 1))) };
 }

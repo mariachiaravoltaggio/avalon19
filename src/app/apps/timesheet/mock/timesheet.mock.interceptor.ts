@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { Observable, delay, filter, forkJoin, from, map, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { TIMESHEET_API_URL } from '../api/timesheet.api';
 import { BulkSaveRequest, ContractDto, CurrentUserDto, EmployeeDto, MonthTimesheetDto, ProjectDto, SaveDayRequest } from '../models/timesheet.dto';
-import type { MockAccess, MockConflict, TimesheetMockDb } from './timesheet.mock-db';
+import type { MockAccess, MockConflict, MockInvalid, TimesheetMockDb } from './timesheet.mock-db';
 import { MockUser, currentMockUserId } from './mock.config';
 import { workItemKey } from '../models/timesheet.model';
 
@@ -43,10 +43,10 @@ export const timesheetMockInterceptor: HttpInterceptorFn = (req, next) => {
         return scope(req, next).pipe(switchMap((sc) => (sc.user.canWrite ? write(req, next, parts, path, sc) : forbidden(req))));
     }
 
-    // GET /employees: solo le persone visibili, con i soli progetti visibili
+    // GET /employees: solo le persone visibili, con i soli contratti visibili
     if (path === 'employees') {
         return scope(req, next).pipe(
-            map((sc) => sc.visible.map((e) => ({ ...e, projectIds: e.projectIds.filter((p) => sc.projects.has(p)) }))),
+            map((sc) => sc.visible.map((e) => ({ ...e, contractIds: e.contractIds.filter((c) => sc.contracts.has(c)) }))),
             switchMap(respond)
         );
     }
@@ -70,7 +70,7 @@ export const timesheetMockInterceptor: HttpInterceptorFn = (req, next) => {
     // GET /months/{yyyy-MM}: solo le persone visibili; intervalli delle coppie senza claim "restricted" (solo orari)
     if (parts[0] === 'months' && /^\d{4}-\d{2}$/.test(parts[1] ?? '')) {
         return forkJoin([mockDb(), scope(req, next)]).pipe(
-            map(([db, sc]) => mask(db.month(parts[1], sc.visible, sc.contractsOf), sc)),
+            map(([db, sc]) => mask(db.month(parts[1], sc.visible, sc.itemsOf), sc)),
             switchMap(respond)
         );
     }
@@ -145,9 +145,13 @@ interface Scope {
     items: Set<string>;
     /** progetti con almeno una coppia visibile */
     projects: Set<string>;
-    /** contratti di ogni progetto (tutti: servono per generare i dati) */
+    /** contratti con almeno una coppia visibile */
+    contracts: Set<string>;
+    /** contratti di ogni progetto */
     contractsOf: Map<string, string[]>;
-    /** persone visibili (con tutti i loro progetti: servono per generare i dati) */
+    /** coppie "contratto|progetto" di una persona: tutti i progetti dei suoi contratti (anche non visibili: servono per generare i dati) */
+    itemsOf: (e: EmployeeDto) => string[];
+    /** persone visibili (con tutti i loro contratti: servono per generare i dati) */
     visible: EmployeeDto[];
     all: EmployeeDto[];
 }
@@ -156,10 +160,11 @@ function scope(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<Scope
     return forkJoin([user(req, next), file<ProjectDto[]>(req, next, 'projects'), employees(req, next)]).pipe(
         map(([u, projects, all]) => {
             const contractsOf = new Map(projects.map((p) => [p.id, p.contractIds]));
-            // utente collegato a una persona (non admin): vede solo se stesso, sui contratti dei progetti in cui lavora
+            const itemsOf = (e: EmployeeDto) => e.contractIds.reduce<string[]>((acc, c) => acc.concat(projects.filter((p) => p.contractIds.includes(c)).map((p) => workItemKey(c, p.id))), []);
+            // utente collegato a una persona (non admin): vede solo se stesso, con tutti i progetti dei contratti assegnati alla persona
             const person = u.role !== 'admin' && u.employeeId != null;
             const self = person ? all.find((e) => e.id === u.employeeId) : undefined;
-            const ownContracts = new Set((self?.projectIds ?? []).reduce<string[]>((acc, p) => acc.concat(contractsOf.get(p) ?? []), []));
+            const ownContracts = new Set(self?.contractIds ?? []);
             const denied = new Set(u.role === 'admin' ? [] : (u.deniedProjectIds ?? []));
             const items = new Set<string>();
             for (const p of projects) {
@@ -175,9 +180,10 @@ function scope(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<Scope
                 }
             }
             const visibleProjects = new Set([...items].map((k) => k.split('|')[1]));
-            // admin: tutti; persona: solo se stessa; consulente senza persona: nessuno; altrimenti chi ha almeno un progetto visibile
-            const visible = u.role === 'admin' ? all : person ? (self ? [self] : []) : u.role === 'consultant' ? [] : all.filter((e) => e.projectIds.some((p) => visibleProjects.has(p)));
-            return { user: u, items, projects: visibleProjects, contractsOf, visible, all };
+            const visibleContracts = new Set([...items].map((k) => k.split('|')[0]));
+            // admin: tutti; persona: solo se stessa; consulente senza persona: nessuno; altrimenti chi è assegnato a un contratto visibile
+            const visible = u.role === 'admin' ? all : person ? (self ? [self] : []) : u.role === 'consultant' ? [] : all.filter((e) => e.contractIds.some((c) => visibleContracts.has(c)));
+            return { user: u, items, projects: visibleProjects, contracts: visibleContracts, contractsOf, itemsOf, visible, all };
         })
     );
 }
@@ -189,7 +195,7 @@ function access(sc: Scope): MockAccess {
         canSee: (i: { projectId?: string | null; contractId?: string | null }) => !i.projectId || sc.items.has(workItemKey(i.contractId ?? '', i.projectId)),
         /** contratti visibili di un progetto (per ricavare il contratto quando manca) */
         contractsOf: (projectId: string) => (sc.contractsOf.get(projectId) ?? []).filter((c) => sc.items.has(workItemKey(c, projectId))),
-        allContractsOf: (projectId: string) => sc.contractsOf.get(projectId) ?? []
+        itemsOf: sc.itemsOf
     };
 }
 
@@ -205,11 +211,13 @@ function mask(month: MonthTimesheetDto, sc: Scope): MonthTimesheetDto {
     };
 }
 
-/** esegue un salvataggio: un MockConflict diventa una risposta 409 */
+/** esegue un salvataggio: un MockConflict diventa una risposta 409, un MockInvalid una 400 */
 function guard(req: HttpRequest<unknown>, action: () => unknown): Observable<HttpEvent<unknown>> {
     try {
         return respond(action());
     } catch (e) {
+        const invalid = e as MockInvalid;
+        if (invalid?.invalid) return throwError(() => new HttpErrorResponse({ status: 400, statusText: 'Bad Request', url: req.url, error: { message: invalid.message } })).pipe(delay(LATENCY));
         const conflict = e as MockConflict;
         if (conflict?.body) return throwError(() => new HttpErrorResponse({ status: 409, statusText: 'Conflict', url: req.url, error: conflict.body })).pipe(delay(LATENCY));
         throw e;

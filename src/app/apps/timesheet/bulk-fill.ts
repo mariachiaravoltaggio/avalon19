@@ -16,7 +16,7 @@ import { toIsoMonth } from './models/timesheet.mapper';
 import { TimesheetStore, errorMessage } from './service/timesheet.store';
 import { holidayName } from './holidays';
 import { PRESENCE, PRESENCE_TYPES, PresenceIcon, PresenceType, isPresence } from './presence';
-import { DraftRow, fmt, fromRowKey, rangesLabel, rowDuration, rowKey, rowsToIntervals, validateRows, workItemGroupsFor } from './timesheet.utils';
+import { DraftRow, commonContracts, fmt, fromRowKey, rangesLabel, rowDuration, rowKey, rowsToIntervals, validateRows, workItemGroupsFor } from './timesheet.utils';
 
 interface PlannedDay {
     employeeId: number;
@@ -303,18 +303,27 @@ export class TimesheetBulkFill {
 
     rows = signal<DraftRow[]>([]);
 
-    errors = computed(() => validateRows(this.rows()));
+    /** errori delle righe: orari, e contratto non assegnato a tutte le persone selezionate */
+    errors = computed(() => {
+        const shared = this.sharedContracts();
+        return validateRows(this.rows()).map((e, i) => {
+            const r = this.rows()[i];
+            return e || (r.projectId && r.contractId && !shared.includes(r.contractId) ? 'Contratto non assegnato a tutte le persone selezionate' : '');
+        });
+    });
 
     intervals = computed<WorkInterval[]>(() => rowsToIntervals(this.rows(), this.errors()));
 
     dailyMinutes = computed(() => this.intervals().reduce((s, i) => s + i.end - i.start, 0));
 
-    /** coppie contratto+progetto: quelle dei progetti assegnati alle persone selezionate in cima alla lista */
-    projectGroups = computed(() => {
+    /** contratti assegnati a tutte le persone selezionate: le ore si possono registrare solo su questi */
+    sharedContracts = computed(() => {
         const ids = new Set(this.employeeIds());
-        const assigned = [...new Set(this.store.employees().filter((e) => ids.has(e.id)).reduce<string[]>((acc, e) => acc.concat(e.projectIds), []))];
-        return workItemGroupsFor(this.store.workItems(), assigned, 'Assegnati alle persone selezionate');
+        return commonContracts(this.store.employees().filter((e) => ids.has(e.id)));
     });
+
+    /** coppie contratto+progetto dei contratti comuni alle persone selezionate, un gruppo per contratto */
+    projectGroups = computed(() => workItemGroupsFor(this.store.workItems(), this.sharedContracts()));
 
     readonly rowKey = rowKey;
 
@@ -451,10 +460,8 @@ export class TimesheetBulkFill {
         this.overwrite.set(true);
         this.keepAbsences.set(true);
         this.setWholeMonth();
-        // proposta: il primo progetto della prima persona, sul primo dei suoi contratti
-        const firstProject = this.store.employees().find((e) => e.id === ids[0])?.projectIds[0];
-        const items = this.store.workItems();
-        const first = items.find((i) => i.projectId === firstProject) ?? items[0];
+        // proposta: la prima coppia dei contratti comuni alle persone selezionate
+        const first = this.store.workItems().find((i) => this.sharedContracts().includes(i.contractId));
         const pick = { projectId: first?.projectId ?? '', contractId: first?.contractId ?? '' };
         this.rows.set([
             { ...pick, start: '09:00', end: '13:00' },

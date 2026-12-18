@@ -11,7 +11,8 @@ public record ContractDto(string Id, string Name);
 /// <summary>ContractIds: i contratti del progetto visibili all'utente (almeno uno).</summary>
 public record ProjectDto(string Id, string Code, string Name, IReadOnlyList<string> ContractIds, string? Color);
 
-public record EmployeeDto(int Id, string FirstName, string LastName, string Role, IReadOnlyList<string> ProjectIds);
+/// <summary>ContractIds: contratti assegnati alla persona (solo quelli visibili all'utente).</summary>
+public record EmployeeDto(int Id, string FirstName, string LastName, string Role, IReadOnlyList<string> ContractIds);
 
 /// <summary>
 /// Intervallo. Incompleto se manca progetto, inizio o fine. ContractId = contratto su cui vanno le ore:

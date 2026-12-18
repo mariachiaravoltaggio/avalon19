@@ -40,10 +40,11 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
 
     public async Task<IReadOnlyList<EmployeeDto>> EmployeesAsync(UserScope scope, CancellationToken ct)
     {
-        var employees = await db.Employees.AsNoTracking().Include(e => e.Projects).OrderBy(e => e.Id).ToListAsync(ct);
+        var employees = await db.Employees.AsNoTracking().OrderBy(e => e.Id).ToListAsync(ct);
+        var visibleContracts = scope.Items.Select(i => i.ContractId).ToHashSet();
         return employees
             .Where(e => scope.Employees.Contains(e.Id))
-            .Select(e => new EmployeeDto(e.Id, e.FirstName, e.LastName, e.Role, e.Projects.Select(p => p.ProjectId).Where(scope.Projects.Contains).ToList()))
+            .Select(e => new EmployeeDto(e.Id, e.FirstName, e.LastName, e.Role, scope.ContractsOf[e.Id].Where(visibleContracts.Contains).Order().ToList()))
             .ToList();
     }
 
@@ -149,6 +150,8 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
         if (!scope.Employees.Contains(employeeId)) return Fail(new WriteResult.Forbidden("Persona non visibile"));
         if (!TryParseStatus(statusText, out var status)) return Fail(Invalid("status", $"Stato non valido: {statusText}"));
 
+        // le ore della persona vanno solo sui contratti a lei assegnati
+        var assigned = scope.ContractsOf[employeeId].ToHashSet();
         var posted = new List<WorkInterval>();
         if (status == DayStatus.Worked)
         {
@@ -160,9 +163,11 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
                 if (projectId is null && contractId is not null) return Fail(Invalid($"intervals[{i}]", "Contratto senza progetto"));
                 if (projectId is not null && contractId is null)
                 {
-                    // contratto non indicato: lo ricava solo se l'utente vede il progetto su un solo contratto
-                    var candidates = scope.Items.Where(x => x.ProjectId == projectId).Select(x => x.ContractId).ToList();
-                    if (candidates.Count == 0) return Fail(new WriteResult.Forbidden($"Progetto non accessibile: {projectId}"));
+                    // contratto non indicato: lo ricava se il progetto è su un solo contratto visibile e assegnato alla persona
+                    var visible = scope.Items.Where(x => x.ProjectId == projectId).Select(x => x.ContractId).ToList();
+                    if (visible.Count == 0) return Fail(new WriteResult.Forbidden($"Progetto non accessibile: {projectId}"));
+                    var candidates = visible.Where(assigned.Contains).ToList();
+                    if (candidates.Count == 0) return Fail(Invalid($"intervals[{i}]", $"Il progetto {projectId} non è su nessun contratto assegnato alla persona"));
                     if (candidates.Count > 1) return Fail(Invalid($"intervals[{i}]", $"Indica il contratto: il progetto {projectId} è su più contratti"));
                     contractId = candidates[0];
                 }
@@ -171,6 +176,8 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
                     return Fail(scope.User.Role == UserRole.Admin
                         ? Invalid($"intervals[{i}]", $"Il progetto {projectId} non fa parte del contratto {contractId}")
                         : new WriteResult.Forbidden($"Progetto non accessibile per il contratto: {contractId} {projectId}"));
+                if (contractId is not null && !assigned.Contains(contractId))
+                    return Fail(Invalid($"intervals[{i}]", $"Il contratto {contractId} non è assegnato alla persona"));
                 if (!TryParseTime(iv.Start, out var start) || !TryParseTime(iv.End, out var end)) return Fail(Invalid($"intervals[{i}]", "Orario non valido (HH:mm)"));
                 if (start is not null && end is not null && end <= start) return Fail(Invalid($"intervals[{i}]", "L'ora di fine deve essere successiva all'inizio"));
                 posted.Add(new WorkInterval { ProjectId = projectId, ContractId = contractId, Start = start, End = end });

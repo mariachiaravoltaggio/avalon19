@@ -13,7 +13,7 @@
  *   (un progetto può stare in più contratti: le ore si registrano sulla coppia contratto+progetto)
  *   GET    /projects                          -> ProjectDto[]    (solo i progetti per cui l'utente ha il claim)
  *   GET    /employees                         -> EmployeeDto[]   (solo le persone visibili: tutte per admin, sé stesso per il consulente,
- *                                                                  altrimenti chi ha almeno un progetto accessibile; projectIds solo accessibili)
+ *                                                                  altrimenti chi è assegnato ad almeno un contratto accessibile; contractIds solo accessibili)
  *   (anche /months restituisce solo le persone visibili)
  *   GET    /months/{yyyy-MM}                  -> MonthTimesheetDto
  *   PUT    /employees/{id}/days/{yyyy-MM-dd}  body SaveDayRequest -> DayDto
@@ -38,7 +38,7 @@ export interface CurrentUserDto {
     role: 'admin' | 'user' | 'consultant';
     /**
      * Se valorizzato (utente non admin) l'utente è quella persona: /employees e /months restituiscono solo lei;
-     * /contracts i contratti dei progetti a cui è assegnata, /projects tutti i progetti di quei contratti.
+     * /contracts i contratti assegnati alla persona, /projects tutti i progetti di quei contratti.
      */
     employeeId?: number | null;
     /** false = sola lettura su tutto il timesheet */
@@ -68,8 +68,8 @@ export interface EmployeeDto {
     firstName: string;
     lastName: string;
     role: string;
-    /** progetti a cui la persona è assegnata */
-    projectIds: string[];
+    /** contratti a cui la persona è assegnata (solo quelli visibili all'utente): ci lavora su tutti i loro progetti */
+    contractIds: string[];
 }
 
 /**

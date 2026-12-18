@@ -18,6 +18,8 @@ public sealed class UserScope
     public required IReadOnlySet<string> Projects { get; init; }
     /// <summary>Persone visibili.</summary>
     public required IReadOnlySet<int> Employees { get; init; }
+    /// <summary>Contratti assegnati a ogni persona (tutti, anche quelli non visibili all'utente).</summary>
+    public required ILookup<int, string> ContractsOf { get; init; }
 
     public bool CanWrite => User.CanWrite;
 
@@ -50,19 +52,18 @@ public class UserScopeProvider(TimesheetDbContext db, IHttpContextAccessor http)
 
         var allItems = (await db.ContractProjects.AsNoTracking().Select(x => new { x.ContractId, x.ProjectId }).ToListAsync(ct))
             .Select(x => new WorkItem(x.ContractId, x.ProjectId)).ToList();
-        var assignments = await db.EmployeeProjects.AsNoTracking().Select(x => new { x.EmployeeId, x.ProjectId }).ToListAsync(ct);
+        var assignments = (await db.EmployeeContracts.AsNoTracking().Select(x => new { x.EmployeeId, x.ContractId }).ToListAsync(ct))
+            .ToLookup(a => a.EmployeeId, a => a.ContractId);
         var employeeIds = await db.Employees.AsNoTracking().Select(e => e.Id).ToListAsync(ct);
 
-        // utente collegato a una persona (non admin): vede solo se stesso, sui contratti in cui lavora
+        // utente collegato a una persona (non admin): vede solo se stesso, con tutti i progetti dei contratti assegnati alla persona
         var person = user.Role != UserRole.Admin ? user.EmployeeId : null;
         HashSet<WorkItem> items;
         if (user.Role == UserRole.Admin) items = allItems.ToHashSet();
         else if (person is not null)
         {
-            // contratti dei progetti a cui la persona è assegnata, con tutti i progetti di quei contratti
-            var own = assignments.Where(a => a.EmployeeId == person).Select(a => a.ProjectId).ToHashSet();
-            var ownContracts = allItems.Where(i => own.Contains(i.ProjectId)).Select(i => i.ContractId).ToHashSet();
-            items = allItems.Where(i => ownContracts.Contains(i.ContractId)).ToHashSet();
+            var own = assignments[person.Value].ToHashSet();
+            items = allItems.Where(i => own.Contains(i.ContractId)).ToHashSet();
         }
         else if (user.Role == UserRole.Consultant) items = []; // consulente senza persona collegata: niente
         else
@@ -79,16 +80,17 @@ public class UserScopeProvider(TimesheetDbContext db, IHttpContextAccessor http)
             items.RemoveWhere(i => denied.Contains(i.ProjectId));
         }
         var projects = items.Select(i => i.ProjectId).ToHashSet();
+        var visibleContracts = items.Select(i => i.ContractId).ToHashSet();
         // persone: tutte per l'admin; se stesso per chi è collegato a una persona; nessuna per il consulente senza persona;
-        // altrimenti chi ha almeno un progetto visibile
+        // altrimenti chi è assegnato ad almeno un contratto con coppie visibili
         HashSet<int> employees = user.Role switch
         {
             UserRole.Admin => employeeIds.ToHashSet(),
             _ when person is int self => [self],
             UserRole.Consultant => [],
-            _ => assignments.Where(a => projects.Contains(a.ProjectId)).Select(a => a.EmployeeId).ToHashSet()
+            _ => employeeIds.Where(id => assignments[id].Any(visibleContracts.Contains)).ToHashSet()
         };
 
-        return _scope = new UserScope { User = user, Items = items, Projects = projects, Employees = employees };
+        return _scope = new UserScope { User = user, Items = items, Projects = projects, Employees = employees, ContractsOf = assignments };
     }
 }

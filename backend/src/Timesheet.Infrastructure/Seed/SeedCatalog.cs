@@ -57,29 +57,29 @@ internal static class SeedCatalog
         ("P36", "INT-04", "Presales", ["INT"], "hsl(115 65% 50%)")
     ];
 
-    public static readonly (int Id, string FirstName, string LastName, string Role, string[] ProjectIds)[] Employees =
+    public static readonly (int Id, string FirstName, string LastName, string Role, string[] ContractIds)[] Employees =
     [
-        (1, "Marco", "Rossi", "Frontend Developer", ["P30", "P25", "P32", "P1"]),
-        (2, "Giulia", "Bianchi", "UX Designer", ["P10", "P4"]),
-        (3, "Luca", "Ferrari", "Backend Developer", ["P20", "P15", "P18"]),
-        (4, "Sara", "Romano", "Project Manager", ["P9", "P34", "P20"]),
-        (5, "Alessandro", "Colombo", "DevOps Engineer", ["P10", "P17"]),
-        (6, "Francesca", "Ricci", "QA Engineer", ["P25", "P20", "P21"]),
-        (7, "Matteo", "Marino", "Full Stack Developer", ["P8", "P34", "P35"]),
-        (8, "Chiara", "Greco", "Business Analyst", ["P9", "P4", "P16", "P6"]),
-        (9, "Davide", "Bruno", "Backend Developer", ["P27", "P19", "P31", "P17"]),
-        (10, "Elena", "Gallo", "Frontend Developer", ["P23", "P15", "P16", "P26"]),
-        (11, "Simone", "Conti", "Data Engineer", ["P29", "P32", "P13"]),
-        (12, "Martina", "De Luca", "UI Designer", ["P25", "P33", "P30", "P11"]),
-        (13, "Andrea", "Mancini", "Mobile Developer", ["P20", "P18"]),
-        (14, "Valentina", "Costa", "Scrum Master", ["P8", "P25"]),
-        (15, "Federico", "Giordano", "Cloud Architect", ["P30", "P32"]),
-        (16, "Alessia", "Rizzo", "QA Engineer", ["P35", "P14"]),
-        (17, "Lorenzo", "Lombardi", "Full Stack Developer", ["P36", "P10", "P11", "P25"]),
-        (18, "Silvia", "Moretti", "Data Analyst", ["P7", "P2"]),
-        (19, "Riccardo", "Barbieri", "Security Engineer", ["P31", "P14", "P22", "P30"]),
-        (20, "Paola", "Fontana", "Tech Lead", ["P36", "P28"]),
-        (21, "Paolo", "Verdi", "Consulente", ["P5", "P10", "P34"])
+        (1, "Marco", "Rossi", "Frontend Developer", ["EVR", "MML", "ACM"]),
+        (2, "Giulia", "Bianchi", "UX Designer", ["CVR", "ACM"]),
+        (3, "Luca", "Ferrari", "Backend Developer", ["GSL", "FNR"]),
+        (4, "Sara", "Romano", "Project Manager", ["CVR", "INT", "GSL"]),
+        (5, "Alessandro", "Colombo", "DevOps Engineer", ["CVR", "GSL"]),
+        (6, "Francesca", "Ricci", "QA Engineer", ["MML", "GSL", "LGI"]),
+        (7, "Matteo", "Marino", "Full Stack Developer", ["BAD", "INT"]),
+        (8, "Chiara", "Greco", "Business Analyst", ["CVR", "ACM", "FNR", "BAD"]),
+        (9, "Davide", "Bruno", "Backend Developer", ["MML", "GSL", "EVR"]),
+        (10, "Elena", "Gallo", "Frontend Developer", ["LGI", "FNR", "MML"]),
+        (11, "Simone", "Conti", "Data Engineer", ["EVR", "FNR"]),
+        (12, "Martina", "De Luca", "UI Designer", ["MML", "INT", "EVR", "CVR"]),
+        (13, "Andrea", "Mancini", "Mobile Developer", ["GSL"]),
+        (14, "Valentina", "Costa", "Scrum Master", ["BAD", "MML"]),
+        (15, "Federico", "Giordano", "Cloud Architect", ["EVR"]),
+        (16, "Alessia", "Rizzo", "QA Engineer", ["INT", "FNR"]),
+        (17, "Lorenzo", "Lombardi", "Full Stack Developer", ["INT", "CVR", "MML"]),
+        (18, "Silvia", "Moretti", "Data Analyst", ["BAD", "ACM"]),
+        (19, "Riccardo", "Barbieri", "Security Engineer", ["EVR", "FNR", "LGI"]),
+        (20, "Paola", "Fontana", "Tech Lead", ["INT", "MML"]),
+        (21, "Paolo", "Verdi", "Consulente", ["BAD", "CVR", "INT"])
     ];
 
     /// <summary>Utenti demo: id = subject del token (in sviluppo: header X-Debug-User).</summary>

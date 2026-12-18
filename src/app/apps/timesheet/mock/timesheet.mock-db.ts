@@ -17,8 +17,8 @@ export interface MockAccess {
     canSee(i: { projectId?: string | null; contractId?: string | null }): boolean;
     /** contratti visibili di un progetto */
     contractsOf(projectId: string): string[];
-    /** tutti i contratti di un progetto (per rigenerare le giornate, comprese le ore non visibili) */
-    allContractsOf(projectId: string): string[];
+    /** coppie "contratto|progetto" di una persona: tutti i progetti dei suoi contratti (per rigenerare le giornate, comprese le ore non visibili) */
+    itemsOf(employee: EmployeeDto): string[];
 }
 
 /** Salvataggio rifiutato: orari sovrapposti a progetti senza claim (diventa una risposta 409). */
@@ -26,6 +26,11 @@ export class MockConflict extends Error {
     constructor(readonly body: ConflictDto) {
         super(body.message);
     }
+}
+
+/** Salvataggio rifiutato: dati non validi, es. contratto non assegnato alla persona (diventa una risposta 400). */
+export class MockInvalid extends Error {
+    readonly invalid = true;
 }
 
 /** PRNG deterministico (mulberry32): stessi dati a ogni ricarica per lo stesso mese. */
@@ -42,6 +47,7 @@ function rng(seed: number) {
 interface Slot {
     start: number;
     end: number;
+    /** "contratto|progetto" (nelle modifiche della versione precedente: solo il progetto) */
     projectId: string;
 }
 
@@ -51,13 +57,13 @@ export class TimesheetMockDb {
 
     /**
      * Mese "yyyy-MM": giornate generate + modifiche salvate. Weekend, festivi e giorni futuri vuoti sono omessi.
-     * contractsOf: contratti di ogni progetto; le ore di un progetto su più contratti vanno a uno di questi, a rotazione per giorno.
+     * itemsOf: coppie "contratto|progetto" della persona (tutti i progetti dei suoi contratti), tra cui si scelgono le ore generate.
      */
-    month(month: string, employees: EmployeeDto[], contractsOf: Map<string, string[]>, today = new Date()): MonthTimesheetDto {
-        // modifiche salvate prima dei contratti sugli intervalli: contratto ricavato se il progetto ne ha uno solo
-        const withContract = (i: IntervalDto): IntervalDto => {
-            const only = i.projectId ? contractsOf.get(i.projectId) : undefined;
-            return i.contractId || !only || only.length !== 1 ? i : { ...i, contractId: only[0] };
+    month(month: string, employees: EmployeeDto[], itemsOf: (e: EmployeeDto) => string[], today = new Date()): MonthTimesheetDto {
+        // modifiche salvate prima dei contratti sugli intervalli: contratto ricavato se il progetto è su un solo contratto della persona
+        const withContract = (items: string[]) => (i: IntervalDto): IntervalDto => {
+            const only = i.projectId && !i.contractId ? items.filter((k) => k.endsWith('|' + i.projectId)) : [];
+            return only.length === 1 ? { ...i, contractId: only[0].split('|')[0] } : i;
         };
         const [year, m] = month.split('-').map(Number);
         const daysInMonth = new Date(year, m, 0).getDate();
@@ -66,6 +72,7 @@ export class TimesheetMockDb {
         return {
             month,
             employees: employees.map((employee) => {
+                const items = itemsOf(employee);
                 const rand = rng(year * 10000 + m * 100 + employee.id);
                 const days: DayDto[] = [];
                 for (let d = 1; d <= daysInMonth; d++) {
@@ -78,10 +85,10 @@ export class TimesheetMockDb {
                     let generated: DayDto | null = null;
                     if (workday && r < 0.09) generated = { date: iso, status: 'absent', intervals: [] };
                     else if (workday) {
-                        const slots = this.generateDay(rand, employee.projectIds);
+                        const slots = this.generateDay(rand, items);
                         const intervals: IntervalDto[] = slots.map((s) => {
-                            const contracts = contractsOf.get(s.projectId) ?? [];
-                            return { projectId: s.projectId, contractId: contracts[(d + employee.id) % contracts.length] ?? null, start: minutesToTime(s.start), end: minutesToTime(s.end) };
+                            const [contractId, projectId] = s.projectId.split('|');
+                            return { projectId, contractId, start: minutesToTime(s.start), end: minutesToTime(s.end) };
                         });
                         // ~5% delle giornate: uscita non timbrata sull'ultimo intervallo
                         if (rand() < 0.05) intervals[intervals.length - 1].end = null;
@@ -89,7 +96,7 @@ export class TimesheetMockDb {
                     }
 
                     const override = this.overrides.get(this.key(employee.id, iso));
-                    if (override) days.push({ date: iso, ...override, intervals: override.intervals.map(withContract), edited: true });
+                    if (override) days.push({ date: iso, ...override, intervals: override.intervals.map(withContract(items)), edited: true });
                     else if (generated) days.push(generated);
                 }
                 return { employeeId: employee.id, days };
@@ -135,12 +142,15 @@ export class TimesheetMockDb {
     private merge(employee: EmployeeDto, date: string, body: SaveDayRequest, access: MockAccess): { override: Override; occupied: TimeRangeDto[] } {
         const current = this.day(employee, date, access);
         const kept = current?.status === 'worked' ? current.intervals.filter((i) => !access.canSee(i)) : [];
-        // contratto non indicato: ricavato se l'utente vede il progetto su un solo contratto (come il backend)
+        // contratto non indicato: ricavato se il progetto è su un solo contratto visibile e assegnato alla persona (come il backend)
         const withContract = (i: IntervalDto): IntervalDto => {
-            const visible = i.projectId && !i.contractId ? access.contractsOf(i.projectId) : [];
-            return visible.length === 1 ? { ...i, contractId: visible[0] } : i;
+            const candidates = i.projectId && !i.contractId ? access.contractsOf(i.projectId).filter((c) => employee.contractIds.includes(c)) : [];
+            return candidates.length === 1 ? { ...i, contractId: candidates[0] } : i;
         };
         const posted = body.status === 'worked' ? (body.intervals ?? []).filter((i) => !i.restricted).map(withContract).filter((i) => access.canSee(i)) : [];
+        // le ore della persona vanno solo sui contratti a lei assegnati
+        const outside = posted.find((i) => i.projectId && (!i.contractId || !employee.contractIds.includes(i.contractId)));
+        if (outside) throw new MockInvalid(outside.contractId ? `Il contratto ${outside.contractId} non è assegnato alla persona` : `Indica il contratto per il progetto ${outside.projectId}`);
         const range = (i: IntervalDto) => ({ start: timeToMinutes(i.start), end: timeToMinutes(i.end) });
         const keptRanges = kept.filter((k) => k.start && k.end);
         const occupied =
@@ -153,8 +163,7 @@ export class TimesheetMockDb {
 
     /** giornata attuale (modifica salvata o generata), con projectId e contractId reali */
     private day(employee: EmployeeDto, date: string, access: MockAccess): DayDto | undefined {
-        const contractsOf = new Map(employee.projectIds.map((p) => [p, access.allContractsOf(p)]));
-        return this.month(date.slice(0, 7), [employee], contractsOf).employees[0].days.find((d) => d.date === date);
+        return this.month(date.slice(0, 7), [employee], access.itemsOf).employees[0].days.find((d) => d.date === date);
     }
 
     private key(employeeId: number, date: string) {
@@ -188,7 +197,7 @@ export class TimesheetMockDb {
     }
 
     /** Una giornata: entrata 8:00-9:30, pausa pranzo, 6-9 ore totali divise su 1, 2 o 3 progetti. */
-    private generateDay(rand: () => number, projectIds: string[]): Slot[] {
+    private generateDay(rand: () => number, items: string[]): Slot[] {
         const q = (min: number, max: number) => min + Math.floor(rand() * ((max - min) / 15 + 1)) * 15; // passo di 15'
         const start = q(8 * 60, 9 * 60 + 30);
         const lunchStart = q(12 * 60 + 30, 13 * 60 + 30);
@@ -201,9 +210,9 @@ export class TimesheetMockDb {
             [lunchEnd, end]
         ];
 
-        // 1, 2 o 3 progetti diversi per la giornata, scelti tra quelli assegnati
-        const count = 1 + Math.floor(rand() * Math.min(3, projectIds.length));
-        const pool = [...projectIds];
+        // 1, 2 o 3 coppie contratto+progetto diverse per la giornata, scelte tra quelle della persona
+        const count = 1 + Math.floor(rand() * Math.min(3, items.length));
+        const pool = [...items];
         for (let i = pool.length - 1; i > 0; i--) {
             const j = Math.floor(rand() * (i + 1));
             [pool[i], pool[j]] = [pool[j], pool[i]];

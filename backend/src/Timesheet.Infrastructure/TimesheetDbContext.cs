@@ -9,7 +9,7 @@ public class TimesheetDbContext(DbContextOptions<TimesheetDbContext> options) : 
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ContractProject> ContractProjects => Set<ContractProject>();
     public DbSet<Employee> Employees => Set<Employee>();
-    public DbSet<EmployeeProject> EmployeeProjects => Set<EmployeeProject>();
+    public DbSet<EmployeeContract> EmployeeContracts => Set<EmployeeContract>();
     public DbSet<WorkDay> WorkDays => Set<WorkDay>();
     public DbSet<WorkInterval> WorkIntervals => Set<WorkInterval>();
     public DbSet<AppUser> Users => Set<AppUser>();
@@ -55,11 +55,13 @@ public class TimesheetDbContext(DbContextOptions<TimesheetDbContext> options) : 
             e.Property(x => x.Role).HasMaxLength(100);
         });
 
-        b.Entity<EmployeeProject>(e =>
+        // persone -> contratti (molti a molti): un contratto con persone assegnate non si cancella
+        b.Entity<EmployeeContract>(e =>
         {
-            e.HasKey(x => new { x.EmployeeId, x.ProjectId });
-            e.HasOne<Employee>().WithMany(x => x.Projects).HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasKey(x => new { x.EmployeeId, x.ContractId });
+            e.Property(x => x.ContractId).HasMaxLength(20);
+            e.HasOne<Employee>().WithMany(x => x.Contracts).HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Contract).WithMany().HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<WorkDay>(e =>

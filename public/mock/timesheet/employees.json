@@ -4,11 +4,10 @@
     "firstName": "Marco",
     "lastName": "Rossi",
     "role": "Frontend Developer",
-    "projectIds": [
-      "P30",
-      "P25",
-      "P32",
-      "P1"
+    "contractIds": [
+      "EVR",
+      "MML",
+      "ACM"
     ]
   },
   {
@@ -16,9 +15,9 @@
     "firstName": "Giulia",
     "lastName": "Bianchi",
     "role": "UX Designer",
-    "projectIds": [
-      "P10",
-      "P4"
+    "contractIds": [
+      "CVR",
+      "ACM"
     ]
   },
   {
@@ -26,10 +25,9 @@
     "firstName": "Luca",
     "lastName": "Ferrari",
     "role": "Backend Developer",
-    "projectIds": [
-      "P20",
-      "P15",
-      "P18"
+    "contractIds": [
+      "GSL",
+      "FNR"
     ]
   },
   {
@@ -37,10 +35,10 @@
     "firstName": "Sara",
     "lastName": "Romano",
     "role": "Project Manager",
-    "projectIds": [
-      "P9",
-      "P34",
-      "P20"
+    "contractIds": [
+      "CVR",
+      "INT",
+      "GSL"
     ]
   },
   {
@@ -48,9 +46,9 @@
     "firstName": "Alessandro",
     "lastName": "Colombo",
     "role": "DevOps Engineer",
-    "projectIds": [
-      "P10",
-      "P17"
+    "contractIds": [
+      "CVR",
+      "GSL"
     ]
   },
   {
@@ -58,10 +56,10 @@
     "firstName": "Francesca",
     "lastName": "Ricci",
     "role": "QA Engineer",
-    "projectIds": [
-      "P25",
-      "P20",
-      "P21"
+    "contractIds": [
+      "MML",
+      "GSL",
+      "LGI"
     ]
   },
   {
@@ -69,10 +67,9 @@
     "firstName": "Matteo",
     "lastName": "Marino",
     "role": "Full Stack Developer",
-    "projectIds": [
-      "P8",
-      "P34",
-      "P35"
+    "contractIds": [
+      "BAD",
+      "INT"
     ]
   },
   {
@@ -80,11 +77,11 @@
     "firstName": "Chiara",
     "lastName": "Greco",
     "role": "Business Analyst",
-    "projectIds": [
-      "P9",
-      "P4",
-      "P16",
-      "P6"
+    "contractIds": [
+      "CVR",
+      "ACM",
+      "FNR",
+      "BAD"
     ]
   },
   {
@@ -92,11 +89,10 @@
     "firstName": "Davide",
     "lastName": "Bruno",
     "role": "Backend Developer",
-    "projectIds": [
-      "P27",
-      "P19",
-      "P31",
-      "P17"
+    "contractIds": [
+      "MML",
+      "GSL",
+      "EVR"
     ]
   },
   {
@@ -104,11 +100,10 @@
     "firstName": "Elena",
     "lastName": "Gallo",
     "role": "Frontend Developer",
-    "projectIds": [
-      "P23",
-      "P15",
-      "P16",
-      "P26"
+    "contractIds": [
+      "LGI",
+      "FNR",
+      "MML"
     ]
   },
   {
@@ -116,10 +111,9 @@
     "firstName": "Simone",
     "lastName": "Conti",
     "role": "Data Engineer",
-    "projectIds": [
-      "P29",
-      "P32",
-      "P13"
+    "contractIds": [
+      "EVR",
+      "FNR"
     ]
   },
   {
@@ -127,11 +121,11 @@
     "firstName": "Martina",
     "lastName": "De Luca",
     "role": "UI Designer",
-    "projectIds": [
-      "P25",
-      "P33",
-      "P30",
-      "P11"
+    "contractIds": [
+      "MML",
+      "INT",
+      "EVR",
+      "CVR"
     ]
   },
   {
@@ -139,9 +133,8 @@
     "firstName": "Andrea",
     "lastName": "Mancini",
     "role": "Mobile Developer",
-    "projectIds": [
-      "P20",
-      "P18"
+    "contractIds": [
+      "GSL"
     ]
   },
   {
@@ -149,9 +142,9 @@
     "firstName": "Valentina",
     "lastName": "Costa",
     "role": "Scrum Master",
-    "projectIds": [
-      "P8",
-      "P25"
+    "contractIds": [
+      "BAD",
+      "MML"
     ]
   },
   {
@@ -159,9 +152,8 @@
     "firstName": "Federico",
     "lastName": "Giordano",
     "role": "Cloud Architect",
-    "projectIds": [
-      "P30",
-      "P32"
+    "contractIds": [
+      "EVR"
     ]
   },
   {
@@ -169,9 +161,9 @@
     "firstName": "Alessia",
     "lastName": "Rizzo",
     "role": "QA Engineer",
-    "projectIds": [
-      "P35",
-      "P14"
+    "contractIds": [
+      "INT",
+      "FNR"
     ]
   },
   {
@@ -179,11 +171,10 @@
     "firstName": "Lorenzo",
     "lastName": "Lombardi",
     "role": "Full Stack Developer",
-    "projectIds": [
-      "P36",
-      "P10",
-      "P11",
-      "P25"
+    "contractIds": [
+      "INT",
+      "CVR",
+      "MML"
     ]
   },
   {
@@ -191,9 +182,9 @@
     "firstName": "Silvia",
     "lastName": "Moretti",
     "role": "Data Analyst",
-    "projectIds": [
-      "P7",
-      "P2"
+    "contractIds": [
+      "BAD",
+      "ACM"
     ]
   },
   {
@@ -201,11 +192,10 @@
     "firstName": "Riccardo",
     "lastName": "Barbieri",
     "role": "Security Engineer",
-    "projectIds": [
-      "P31",
-      "P14",
-      "P22",
-      "P30"
+    "contractIds": [
+      "EVR",
+      "FNR",
+      "LGI"
     ]
   },
   {
@@ -213,9 +203,9 @@
     "firstName": "Paola",
     "lastName": "Fontana",
     "role": "Tech Lead",
-    "projectIds": [
-      "P36",
-      "P28"
+    "contractIds": [
+      "INT",
+      "MML"
     ]
   },
   {
@@ -223,10 +213,10 @@
     "firstName": "Paolo",
     "lastName": "Verdi",
     "role": "Consulente",
-    "projectIds": [
-      "P5",
-      "P10",
-      "P34"
+    "contractIds": [
+      "BAD",
+      "CVR",
+      "INT"
     ]
   }
 ]
