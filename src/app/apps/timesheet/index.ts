@@ -116,6 +116,9 @@ const TIMELINE_END = 20 * 60;
                     @if (store.canWrite()) {
                         <p-button label="Compilazione automatica" icon="pi pi-calendar-plus" (onClick)="openBulk([])" />
                     }
+                    @if (store.me()?.role === 'admin') {
+                        <p-button label="Report" icon="pi pi-chart-bar" outlined routerLink="/apps/timesheet/report" pTooltip="Statistiche e prestazioni del timesheet" tooltipPosition="bottom" />
+                    }
                     <p-button label="Esporta Excel" icon="pi pi-file-excel" severity="success" outlined [loading]="exporting()" (onClick)="exportExcel()" pTooltip="Scarica il mese visualizzato (con i filtri attivi)" tooltipPosition="bottom" />
                 </div>
             </div>
@@ -857,11 +860,18 @@ export class Timesheet {
         const workedDays = rows.reduce((s, r) => s + r.days.filter((d) => d.status === 'worked').length, 0);
         const absences = rows.reduce((s, r) => s + r.days.filter((d) => d.status === 'absent').length, 0);
         const lastIdx = this.isCurrentMonth() ? this.today.getDate() - 1 : -1;
-        const presentToday = lastIdx >= 0 ? rows.filter((r) => ['worked', 'present', 'remote', 'support'].includes(r.days[lastIdx].status)).length : null;
+        const present = (status: string) => ['worked', 'present', 'remote', 'support'].includes(status);
+        const presentToday = lastIdx >= 0 ? rows.filter((r) => present(r.days[lastIdx].status)).length : null;
+        // consulente (utente collegato a una persona): giornate con presenza nel mese fino a oggi
+        const me = this.store.me();
+        const person = !!me && me.role !== 'admin' && me.employeeId != null;
+        const workedUntilToday = rows.reduce((s, r) => s + r.days.filter((d, i) => (lastIdx < 0 || i <= lastIdx) && present(d.status)).length, 0);
         return [
             { label: 'Ore totali nel mese', value: this.fmt(this.grandTotal()), icon: 'pi pi-clock' },
             { label: 'Media per giornata', value: this.fmt(workedDays ? Math.round(this.grandTotal() / workedDays) : 0), icon: 'pi pi-chart-line' },
-            { label: 'Presenti oggi', value: presentToday === null ? '—' : `${presentToday} / ${rows.length}`, icon: 'pi pi-users' },
+            person
+                ? { label: 'Giorni lavorati', value: String(workedUntilToday), icon: 'pi pi-calendar-plus' }
+                : { label: 'Presenti oggi', value: presentToday === null ? '—' : `${presentToday} / ${rows.length}`, icon: 'pi pi-users' },
             { label: 'Giorni di assenza', value: String(absences), icon: 'pi pi-calendar-times' }
         ];
     });

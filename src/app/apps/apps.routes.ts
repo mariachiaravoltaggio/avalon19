@@ -37,6 +37,12 @@ export default [
         data: { breadcrumb: 'Timesheet' }
     },
     {
+        // report del timesheet (solo amministratori); prima di :employeeId
+        path: 'timesheet/report',
+        loadComponent: () => import('./timesheet/report').then((c) => c.TimesheetReport),
+        data: { breadcrumb: 'Report timesheet' }
+    },
+    {
         // timesheet di una sola persona (clic sul nome nella griglia); ?m=yyyy-MM per il mese
         path: 'timesheet/:employeeId',
         loadComponent: () => import('./timesheet').then((c) => c.Timesheet),
