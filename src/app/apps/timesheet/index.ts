@@ -21,8 +21,28 @@ import { USE_MOCK_API } from './mock/mock.config';
 import { exportMonthXlsx } from './timesheet.export';
 import { holidayName } from './holidays';
 import { PRESENCE, PRESENCE_TYPES, PresenceIcon, isPresence } from './presence';
-import { DraftRow, ProjectGroup, clock, fmt, hhmm, isIncomplete, missingLabel, projectGroupsFor, rangesLabel, rowDuration, rowsToIncomplete, rowsToIntervals, toMinutes, validateRows } from './timesheet.utils';
-import { DayEntry, EditableStatus, Employee, EmployeeMonth, MAX_DAILY_MINUTES, WorkInterval, fullDayMinutes } from './models/timesheet.model';
+import {
+    DraftRow,
+    ProjectGroup,
+    WorkFilter,
+    WorkItemGroup,
+    clock,
+    fmt,
+    fromRowKey,
+    hhmm,
+    isIncomplete,
+    matchesFilter,
+    missingLabel,
+    rangesLabel,
+    rowDuration,
+    rowKey,
+    rowsToIncomplete,
+    rowsToIntervals,
+    toMinutes,
+    validateRows,
+    workItemGroupsFor
+} from './timesheet.utils';
+import { DayEntry, EditableStatus, Employee, EmployeeMonth, MAX_DAILY_MINUTES, WorkInterval, fullDayMinutes, workItemKey } from './models/timesheet.model';
 import { TimesheetStore, errorMessage } from './service/timesheet.store';
 
 type FilterMode = 'all' | 'contract' | 'project';
@@ -149,7 +169,7 @@ const TIMELINE_END = 20 * 60;
                         optionLabel="name"
                         optionValue="id"
                         [filter]="true"
-                        filterBy="code,name,contract"
+                        filterBy="code,name,contracts"
                         filterPlaceholder="Nome, codice o contratto"
                         [virtualScroll]="true"
                         [virtualScrollItemSize]="44"
@@ -191,7 +211,7 @@ const TIMELINE_END = 20 * 60;
                         <input pInputText type="text" placeholder="Cerca dipendente" [ngModel]="search()" (ngModelChange)="search.set($event)" />
                     </p-iconfield>
                 }
-                @if (activeProjectIds()) {
+                @if (activeFilter()) {
                     <span class="text-sm text-surface-500" [class.lg:ml-auto]="personId() !== null"><i class="pi pi-filter text-xs mr-1"></i>Ore mostrate solo per {{ filterMode() === 'contract' ? 'il contratto' : 'il progetto' }} selezionato</span>
                 }
             </div>
@@ -400,11 +420,11 @@ const TIMELINE_END = 20 * 60;
                         @for (iv of draftIntervals(); track $index) {
                             <div
                                 class="absolute top-1 bottom-1 rounded-md text-white text-xs font-semibold flex items-center justify-center overflow-hidden"
-                                [class.opacity-40]="isLocked(iv.projectId)"
+                                [class.opacity-40]="isLocked(iv)"
                                 [style.left.%]="pos(iv.start)"
                                 [style.width.%]="pos(iv.end) - pos(iv.start)"
                                 [style.background]="projectOf(iv.projectId).color"
-                                [pTooltip]="projectOf(iv.projectId).name + ' · ' + clock(iv.start) + '–' + clock(iv.end)"
+                                [pTooltip]="projectOf(iv.projectId).name + ' (' + store.contractName(iv.contractId) + ') · ' + clock(iv.start) + '–' + clock(iv.end)"
                             >
                                 {{ fmt(iv.end - iv.start) }}
                             </div>
@@ -419,7 +439,7 @@ const TIMELINE_END = 20 * 60;
                     <!-- intervalli modificabili -->
                     <div class="flex flex-col gap-2">
                         <div class="hidden md:grid grid-cols-12 gap-2 text-xs font-semibold uppercase text-surface-500 px-1">
-                            <span class="col-span-5">Progetto</span>
+                            <span class="col-span-5">Progetto · contratto</span>
                             <span class="col-span-2">Dalle</span>
                             <span class="col-span-2">Alle</span>
                             <span class="col-span-2 text-right">Durata</span>
@@ -429,21 +449,21 @@ const TIMELINE_END = 20 * 60;
                                 <p-select
                                     class="col-span-12 md:col-span-5 w-full"
                                     [disabled]="readOnly() || !!row.locked"
-                                    [options]="row.locked || isLocked(row.projectId) ? editorAllProjectGroups() : editorProjectGroups()"
+                                    [options]="row.locked || isLocked(row) ? editorAllItemGroups() : editorItemGroups()"
                                     [group]="true"
                                     optionGroupLabel="label"
                                     optionGroupChildren="items"
                                     optionLabel="name"
-                                    optionValue="id"
+                                    optionValue="key"
                                     [filter]="true"
                                     filterBy="code,name,contract"
                                     filterPlaceholder="Nome, codice o contratto"
                                     [virtualScroll]="true"
                                     [virtualScrollItemSize]="44"
                                     scrollHeight="18rem"
-                                    placeholder="Progetto"
-                                    [ngModel]="row.projectId"
-                                    (ngModelChange)="updateRow(i, { projectId: $event })"
+                                    placeholder="Progetto e contratto"
+                                    [ngModel]="rowKey(row)"
+                                    (ngModelChange)="updateRow(i, fromRowKey($event))"
                                     appendTo="body"
                                 >
                                     <ng-template #group let-g>
@@ -454,6 +474,7 @@ const TIMELINE_END = 20 * 60;
                                             <span class="w-3 h-3 rounded-full shrink-0" [style.background]="p.color"></span>
                                             <span class="text-surface-500 font-mono text-xs">{{ p.code }}</span>
                                             <span class="truncate">{{ p.name }}</span>
+                                            <span class="text-xs text-surface-500 truncate">· {{ p.contract }}</span>
                                         </div>
                                     </ng-template>
                                     <ng-template #item let-p>
@@ -484,7 +505,7 @@ const TIMELINE_END = 20 * 60;
                                             · <a class="cursor-pointer text-primary hover:underline" (click)="setLocked(i, false)">sblocca per modificare</a>
                                         }
                                     </span>
-                                } @else if (isLocked(row.projectId) && !rowErrors()[i]) {
+                                } @else if (isLocked(row) && !rowErrors()[i]) {
                                     <span class="col-span-12 text-xs text-surface-500 px-1">
                                         <i class="pi pi-lock-open text-xs mr-1"></i>Fuori dal filtro, sbloccato · <a class="cursor-pointer text-primary hover:underline" (click)="setLocked(i, true)">blocca</a>
                                     </span>
@@ -523,11 +544,12 @@ const TIMELINE_END = 20 * 60;
                     <!-- riepilogo per progetto -->
                     @if (draftIntervals().length) {
                         <div class="flex flex-wrap gap-3 mt-4">
-                            @for (seg of segments(draftDay()); track seg.projectId) {
+                            @for (seg of segments(draftDay()); track seg.key) {
                                 <div class="flex-1 min-w-40 p-3 rounded-border border border-surface">
                                     <div class="flex items-center gap-2 text-sm text-surface-500">
                                         <span class="w-3 h-3 rounded-full" [style.background]="seg.color"></span>{{ seg.name }}
                                     </div>
+                                    <div class="text-xs text-surface-500">{{ seg.contract }}</div>
                                     <div class="text-xl font-bold mt-1">{{ fmt(seg.minutes) }} <span class="text-sm font-normal text-surface-500">({{ seg.pct | number: '1.0-0' }}%)</span></div>
                                 </div>
                             }
@@ -675,16 +697,19 @@ export class Timesheet {
         })
     );
 
-    /** progetti raggruppati per contratto, con il numero di persone assegnate */
+    /** progetti raggruppati per contratto, con il numero di persone assegnate (un progetto su più contratti compare in ognuno) */
     projectFilterGroups = computed<ProjectGroup[]>(() => {
         const groups = new Map<string, ProjectGroup>();
         const employees = this.store.employees();
         for (const p of this.store.projects()) {
             const people = employees.filter((e) => e.projectIds.includes(p.id)).length;
-            if (!groups.has(p.contract)) groups.set(p.contract, { label: p.contract, items: [] });
-            groups.get(p.contract)!.items.push({ ...p, people });
+            for (const c of p.contractIds) {
+                const label = this.store.contractName(c);
+                if (!groups.has(label)) groups.set(label, { label, items: [] });
+                groups.get(label)!.items.push({ ...p, people });
+            }
         }
-        return [...groups.values()];
+        return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
     });
 
 
@@ -695,7 +720,7 @@ export class Timesheet {
 
     readonly presenceTypes = PRESENCE_TYPES;
 
-    readonly presenceLabel = Object.fromEntries(PRESENCE_TYPES.map((t) => [t, PRESENCE[t].label])) as Record<(typeof PRESENCE_TYPES)[number], string>;
+    readonly presenceLabel = PRESENCE_TYPES.reduce((acc, t) => ({ ...acc, [t]: PRESENCE[t].label }), {} as Record<(typeof PRESENCE_TYPES)[number], string>);
 
     readonly isPresence = isPresence;
 
@@ -781,9 +806,9 @@ export class Timesheet {
                       if (mode === 'project' && project && !e.projectIds.includes(project)) return false;
                       return !q || e.name.toLowerCase().includes(q) || e.role.toLowerCase().includes(q);
                   });
-        // filtro contratto/progetto: nelle celle solo le ore di quei progetti
-        const ids = this.activeProjectIds();
-        return ids ? rows.map((r) => this.onlyProjects(r, new Set(ids))) : rows;
+        // filtro contratto/progetto: nelle celle solo le ore registrate su quel contratto / quel progetto
+        const filter = this.activeFilter();
+        return filter ? rows.map((r) => this.onlyMatching(r, filter)) : rows;
     });
 
     /** giorni del mese, calcolati dalla data (indipendenti dalle modifiche dei singoli) */
@@ -800,26 +825,31 @@ export class Timesheet {
 
     grandTotal = computed(() => this.rows().reduce((s, r) => s + r.total, 0));
 
-    /** select progetto dell'editor: prima quelli assegnati alla persona */
-    /** select progetto dell'editor: con un filtro attivo solo i progetti del filtro */
-    editorProjectGroups = computed<ProjectGroup[]>(() => {
+    /**
+     * select dell'editor: coppie contratto+progetto, prima quelle dei progetti assegnati alla persona
+     * (su ogni loro contratto); con un filtro attivo solo le coppie del filtro
+     */
+    editorItemGroups = computed<WorkItemGroup[]>(() => {
         const e = this.selected()?.employee;
         if (!e) return [];
-        const ids = this.activeProjectIds();
-        const projects = ids ? this.store.projects().filter((p) => ids.includes(p.id)) : this.store.projects();
-        return projectGroupsFor(projects, e.projectIds, 'Assegnati a ' + e.name.split(' ')[0]);
+        const filter = this.activeFilter();
+        const items = this.store.workItems().filter((i) => matchesFilter(filter, i));
+        return workItemGroupsFor(items, e.projectIds, 'Assegnati a ' + e.name.split(' ')[0]);
     });
 
-    /** tutti i progetti visibili (per mostrare le righe bloccate) */
-    editorAllProjectGroups = computed<ProjectGroup[]>(() => {
+    /** tutte le coppie visibili (per mostrare le righe bloccate) */
+    editorAllItemGroups = computed<WorkItemGroup[]>(() => {
         const e = this.selected()?.employee;
-        return e ? projectGroupsFor(this.store.projects(), e.projectIds, 'Assegnati a ' + e.name.split(' ')[0]) : [];
+        return e ? workItemGroupsFor(this.store.workItems(), e.projectIds, 'Assegnati a ' + e.name.split(' ')[0]) : [];
     });
 
-    /** progetto fuori dal filtro attivo (nel dettaglio: visibile ma non modificabile) */
-    isLocked(projectId: string | null) {
-        const ids = this.activeProjectIds();
-        return !!ids && !!projectId && !ids.includes(projectId);
+    readonly rowKey = rowKey;
+
+    readonly fromRowKey = fromRowKey;
+
+    /** intervallo fuori dal filtro attivo (nel dettaglio: visibile ma non modificabile) */
+    isLocked(i: { projectId: string | null; contractId: string | null }) {
+        return !!this.activeFilter() && !!i.projectId && !matchesFilter(this.activeFilter(), i);
     }
 
     kpis = computed(() => {
@@ -863,8 +893,15 @@ export class Timesheet {
     async exportExcel() {
         this.exporting.set(true);
         try {
-            const projectIds = this.activeProjectIds();
-            await exportMonthXlsx({ rows: this.rows(), month: this.monthDate(), today: this.today, filterLabel: this.filterLabel(), projectIds, project: (id) => this.store.project(id) });
+            await exportMonthXlsx({
+                rows: this.rows(),
+                month: this.monthDate(),
+                today: this.today,
+                filterLabel: this.filterLabel(),
+                filter: this.activeFilter(),
+                project: (id) => this.store.project(id),
+                contractName: (id) => this.store.contractName(id)
+            });
         } finally {
             this.exporting.set(false);
         }
@@ -898,17 +935,21 @@ export class Timesheet {
         this.projectId.set(id);
     }
 
-    /** progetti del filtro attivo (contratto o progetto), null = tutti */
-    activeProjectIds = computed(() =>
-        this.filterMode() === 'contract' && this.contractId() ? this.contractProjects() : this.filterMode() === 'project' && this.projectId() ? [this.projectId()!] : null
+    /** filtro attivo: un contratto (le ore registrate su quel contratto) o un progetto (su qualunque contratto); null = tutto */
+    activeFilter = computed<WorkFilter | null>(() =>
+        this.filterMode() === 'contract' && this.contractId()
+            ? { contractId: this.contractId()! }
+            : this.filterMode() === 'project' && this.projectId()
+              ? { projectId: this.projectId()! }
+              : null
     );
 
-    /** stessa riga con le sole ore dei progetti indicati (le fasce nascoste restano per la soglia delle 10 ore) */
-    private onlyProjects(row: EmployeeMonth, ids: Set<string>): EmployeeMonth {
+    /** stessa riga con le sole ore che rientrano nel filtro (le fasce nascoste restano per la soglia delle 10 ore) */
+    private onlyMatching(row: EmployeeMonth, filter: WorkFilter): EmployeeMonth {
         const days = row.days.map((d) => {
-            const intervals = d.intervals.filter((i) => ids.has(i.projectId));
-            const incomplete = d.incomplete.filter((i) => i.projectId && ids.has(i.projectId));
-            const other = d.intervals.filter((i) => !ids.has(i.projectId)).reduce((s, i) => s + i.end - i.start, 0);
+            const intervals = d.intervals.filter((i) => matchesFilter(filter, i));
+            const incomplete = d.incomplete.filter((i) => matchesFilter(filter, i));
+            const other = d.intervals.filter((i) => !matchesFilter(filter, i)).reduce((s, i) => s + i.end - i.start, 0);
             return { ...d, intervals, incomplete, total: intervals.reduce((s, i) => s + i.end - i.start, 0), filteredOutMinutes: other };
         });
         return { ...row, days, total: days.reduce((s, d) => s + d.total, 0) };
@@ -952,8 +993,15 @@ export class Timesheet {
         day = this.data().find((r) => r.employee.id === employee.id)?.days.find((d) => d.date.getTime() === day.date.getTime()) ?? day;
         this.draftStatus.set(isPresence(day.status) ? day.status : 'worked');
         const rows: (DraftRow & { sort: number })[] = [
-            ...day.intervals.map((i) => ({ projectId: i.projectId, start: this.clock(i.start), end: this.clock(i.end), sort: i.start, locked: this.isLocked(i.projectId) })),
-            ...day.incomplete.map((i) => ({ projectId: i.projectId ?? '', start: i.start === null ? '' : this.clock(i.start), end: i.end === null ? '' : this.clock(i.end), sort: i.start ?? i.end ?? 24 * 60, locked: this.isLocked(i.projectId) }))
+            ...day.intervals.map((i) => ({ projectId: i.projectId, contractId: i.contractId, start: this.clock(i.start), end: this.clock(i.end), sort: i.start, locked: this.isLocked(i) })),
+            ...day.incomplete.map((i) => ({
+                projectId: i.projectId ?? '',
+                contractId: i.contractId ?? '',
+                start: i.start === null ? '' : this.clock(i.start),
+                end: i.end === null ? '' : this.clock(i.end),
+                sort: i.start ?? i.end ?? 24 * 60,
+                locked: this.isLocked(i)
+            }))
         ];
         this.draftRows.set(rows.sort((a, b) => a.sort - b.sort).map(({ sort, ...r }) => r));
         this.selected.set({ employee, day });
@@ -972,12 +1020,16 @@ export class Timesheet {
         const last = rows[rows.length - 1];
         const start = (last && toMinutes(last.end)) ?? 9 * 60;
         const end = Math.min(start + 60, 23 * 60 + 45);
-        // progetto proposto: ultimo modificabile, poi uno assegnato (nel filtro), poi il primo del filtro
-        const allowed = this.activeProjectIds();
-        const ok = (id: string | undefined) => !!id && (!allowed || allowed.includes(id));
-        const lastEditable = [...rows].reverse().find((r) => !r.locked)?.projectId;
-        const projectId = [lastEditable, ...(this.selected()?.employee.projectIds ?? []), ...(allowed ?? []), this.store.projects()[0]?.id].find(ok) ?? '';
-        this.draftRows.set([...rows, { projectId, start: this.clock(start), end: this.clock(end) }]);
+        // contratto+progetto proposto: ultima riga modificabile, poi un progetto assegnato (nel filtro), poi la prima coppia del filtro
+        const filter = this.activeFilter();
+        const items = this.store.workItems().filter((i) => matchesFilter(filter, i));
+        const lastEditable = [...rows].reverse().find((r) => !r.locked && r.projectId && r.contractId);
+        const assigned = this.selected()?.employee.projectIds ?? [];
+        const item =
+            (lastEditable && items.find((i) => i.projectId === lastEditable.projectId && i.contractId === lastEditable.contractId)) ??
+            items.find((i) => assigned.includes(i.projectId)) ??
+            items[0];
+        this.draftRows.set([...rows, { projectId: item?.projectId ?? '', contractId: item?.contractId ?? '', start: this.clock(start), end: this.clock(end) }]);
     }
 
     /** righe fuori filtro ancora bloccate */
@@ -1026,13 +1078,18 @@ export class Timesheet {
         return this.store.project(id);
     }
 
-    /** minuti per progetto nella giornata, nell'ordine in cui compaiono */
+    /** minuti per contratto+progetto nella giornata, nell'ordine in cui compaiono */
     segments(day: Pick<DayEntry, 'intervals' | 'total'>) {
-        const map = new Map<string, number>();
-        for (const iv of day.intervals) map.set(iv.projectId, (map.get(iv.projectId) ?? 0) + iv.end - iv.start);
-        return [...map].map(([projectId, minutes]) => {
+        const map = new Map<string, { projectId: string; contractId: string; minutes: number }>();
+        for (const iv of day.intervals) {
+            const key = workItemKey(iv.contractId, iv.projectId);
+            const seg = map.get(key) ?? { projectId: iv.projectId, contractId: iv.contractId, minutes: 0 };
+            seg.minutes += iv.end - iv.start;
+            map.set(key, seg);
+        }
+        return [...map].map(([key, { projectId, contractId, minutes }]) => {
             const p = this.store.project(projectId);
-            return { projectId, minutes, name: p.name, color: p.color, pct: day.total ? (minutes / day.total) * 100 : 0 };
+            return { key, minutes, name: p.name, contract: this.store.contractName(contractId), color: p.color, pct: day.total ? (minutes / day.total) * 100 : 0 };
         });
     }
 

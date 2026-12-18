@@ -40,8 +40,8 @@ export function toProject(dto: ProjectDto, index: number, contracts: Map<string,
         id: dto.id,
         code: dto.code,
         name: dto.name,
-        contractId: dto.contractId,
-        contract: contracts.get(dto.contractId)?.name ?? '—',
+        contractIds: dto.contractIds,
+        contracts: dto.contractIds.map((id) => contracts.get(id)?.name ?? id).join(', ') || '—',
         color: dto.color ?? `hsl(${(index * 137) % 360} 65% 50%)`
     };
 }
@@ -59,7 +59,7 @@ export function toEmployee(dto: EmployeeDto): Employee {
     };
 }
 
-/** Divide gli intervalli del backend in completi (contano nel totale), incompleti e nascosti (progetti senza claim). */
+/** Divide gli intervalli del backend in completi (contano nel totale), incompleti e nascosti (coppie contratto+progetto senza claim). */
 export function splitIntervals(list: IntervalDto[]): { intervals: WorkInterval[]; incomplete: IncompleteInterval[]; hidden: TimeRange[] } {
     const intervals: WorkInterval[] = [];
     const incomplete: IncompleteInterval[] = [];
@@ -69,8 +69,8 @@ export function splitIntervals(list: IntervalDto[]): { intervals: WorkInterval[]
         const end = timeToMinutes(i.end);
         if (i.restricted) {
             if (start !== null && end !== null && end > start) hidden.push({ start, end });
-        } else if (i.projectId && start !== null && end !== null && end > start) intervals.push({ projectId: i.projectId, start, end });
-        else incomplete.push({ projectId: i.projectId || null, start, end });
+        } else if (i.projectId && i.contractId && start !== null && end !== null && end > start) intervals.push({ projectId: i.projectId, contractId: i.contractId, start, end });
+        else incomplete.push({ projectId: i.projectId || null, contractId: i.contractId || null, start, end });
     }
     intervals.sort((a, b) => a.start - b.start);
     hidden.sort((a, b) => a.start - b.start);
@@ -79,8 +79,8 @@ export function splitIntervals(list: IntervalDto[]): { intervals: WorkInterval[]
 
 export function toIntervalDtos(intervals: WorkInterval[], incomplete: IncompleteInterval[] = []): IntervalDto[] {
     return [
-        ...[...intervals].sort((a, b) => a.start - b.start).map((i) => ({ projectId: i.projectId, start: minutesToTime(i.start), end: minutesToTime(i.end) })),
-        ...incomplete.map((i) => ({ projectId: i.projectId, start: minutesToTime(i.start), end: minutesToTime(i.end) }))
+        ...[...intervals].sort((a, b) => a.start - b.start).map((i) => ({ projectId: i.projectId, contractId: i.contractId, start: minutesToTime(i.start), end: minutesToTime(i.end) })),
+        ...incomplete.map((i) => ({ projectId: i.projectId, contractId: i.contractId, start: minutesToTime(i.start), end: minutesToTime(i.end) }))
     ];
 }
 

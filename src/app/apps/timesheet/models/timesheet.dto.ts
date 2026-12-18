@@ -10,6 +10,7 @@
  *
  *   GET    /me                                -> CurrentUserDto  (utente del token e permessi)
  *   GET    /contracts                         -> ContractDto[]   (solo contratti con almeno un progetto accessibile)
+ *   (un progetto può stare in più contratti: le ore si registrano sulla coppia contratto+progetto)
  *   GET    /projects                          -> ProjectDto[]    (solo i progetti per cui l'utente ha il claim)
  *   GET    /employees                         -> EmployeeDto[]   (solo le persone visibili: tutte per admin, sé stesso per il consulente,
  *                                                                  altrimenti chi ha almeno un progetto accessibile; projectIds solo accessibili)
@@ -19,9 +20,9 @@
  *   DELETE /employees/{id}/days/{yyyy-MM-dd}  -> 204 (torna ai dati originali / giornata vuota)
  *   POST   /days/bulk                         body BulkSaveRequest -> BulkSaveResponse
  *
- * Visibilità per progetto (claim):
- * - nelle risposte gli intervalli di progetti senza claim arrivano con restricted: true,
- *   projectId null e solo gli orari (servono al client per segnalare le sovrapposizioni);
+ * Visibilità per coppia contratto+progetto (claim):
+ * - nelle risposte gli intervalli delle coppie senza claim arrivano con restricted: true,
+ *   projectId e contractId null e solo gli orari (servono al client per segnalare le sovrapposizioni);
  * - PUT e bulk sostituiscono solo gli intervalli dei progetti accessibili: quelli restricted restano;
  * - se gli orari inviati si sovrappongono a intervalli restricted, o si segna come presenza/assenza
  *   una giornata che ne contiene: 409 con body ConflictDto.
@@ -56,7 +57,8 @@ export interface ProjectDto {
     /** codice breve, es. "BAD-02" */
     code: string;
     name: string;
-    contractId: string;
+    /** contratti del progetto visibili all'utente (almeno uno) */
+    contractIds: string[];
     /** colore CSS usato nella UI (opzionale: se assente viene calcolato dal client) */
     color?: string;
 }
@@ -76,9 +78,14 @@ export interface EmployeeDto {
  */
 export interface IntervalDto {
     projectId: string | null;
+    /**
+     * contratto su cui vanno le ore: sempre presente con il progetto nelle risposte.
+     * In scrittura si può omettere solo se l'utente vede il progetto su un solo contratto (lo ricava il server).
+     */
+    contractId?: string | null;
     start: string | null;
     end: string | null;
-    /** true = progetto senza claim: projectId nascosto (null), visibili solo gli orari. Mai inviato dal client. */
+    /** true = coppia contratto+progetto senza claim: projectId e contractId nascosti (null), visibili solo gli orari. Mai inviato dal client. */
     restricted?: boolean;
 }
 

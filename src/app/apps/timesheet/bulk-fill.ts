@@ -16,7 +16,7 @@ import { toIsoMonth } from './models/timesheet.mapper';
 import { TimesheetStore, errorMessage } from './service/timesheet.store';
 import { holidayName } from './holidays';
 import { PRESENCE, PRESENCE_TYPES, PresenceIcon, PresenceType, isPresence } from './presence';
-import { DraftRow, fmt, projectGroupsFor, rangesLabel, rowDuration, rowsToIntervals, validateRows } from './timesheet.utils';
+import { DraftRow, fmt, fromRowKey, rangesLabel, rowDuration, rowKey, rowsToIntervals, validateRows, workItemGroupsFor } from './timesheet.utils';
 
 interface PlannedDay {
     employeeId: number;
@@ -135,16 +135,16 @@ interface PlannedDay {
                                         optionGroupLabel="label"
                                         optionGroupChildren="items"
                                         optionLabel="name"
-                                        optionValue="id"
+                                        optionValue="key"
                                         [filter]="true"
                                         filterBy="code,name,contract"
                                         filterPlaceholder="Nome, codice o contratto"
                                         [virtualScroll]="true"
                                         [virtualScrollItemSize]="44"
                                         scrollHeight="18rem"
-                                        placeholder="Progetto"
-                                        [ngModel]="row.projectId"
-                                        (ngModelChange)="updateRow(i, { projectId: $event })"
+                                        placeholder="Progetto e contratto"
+                                        [ngModel]="rowKey(row)"
+                                        (ngModelChange)="updateRow(i, fromRowKey($event))"
                                         appendTo="body"
                                     >
                                         <ng-template #group let-g>
@@ -155,6 +155,7 @@ interface PlannedDay {
                                                 <span class="w-3 h-3 rounded-full shrink-0" [style.background]="p.color"></span>
                                                 <span class="text-surface-500 font-mono text-xs">{{ p.code }}</span>
                                                 <span class="truncate">{{ p.name }}</span>
+                                                <span class="text-xs text-surface-500 truncate">· {{ p.contract }}</span>
                                             </div>
                                         </ng-template>
                                         <ng-template #item let-p>
@@ -308,12 +309,16 @@ export class TimesheetBulkFill {
 
     dailyMinutes = computed(() => this.intervals().reduce((s, i) => s + i.end - i.start, 0));
 
-    /** progetti assegnati alle persone selezionate in cima alla lista */
+    /** coppie contratto+progetto: quelle dei progetti assegnati alle persone selezionate in cima alla lista */
     projectGroups = computed(() => {
         const ids = new Set(this.employeeIds());
-        const assigned = [...new Set(this.store.employees().filter((e) => ids.has(e.id)).flatMap((e) => e.projectIds))];
-        return projectGroupsFor(this.store.projects(), assigned, 'Assegnati alle persone selezionate');
+        const assigned = [...new Set(this.store.employees().filter((e) => ids.has(e.id)).reduce<string[]>((acc, e) => acc.concat(e.projectIds), []))];
+        return workItemGroupsFor(this.store.workItems(), assigned, 'Assegnati alle persone selezionate');
     });
+
+    readonly rowKey = rowKey;
+
+    readonly fromRowKey = fromRowKey;
 
     /** tutti i giorni del periodo scelto */
     private periodDays = computed(() => {
@@ -446,10 +451,14 @@ export class TimesheetBulkFill {
         this.overwrite.set(true);
         this.keepAbsences.set(true);
         this.setWholeMonth();
-        const first = this.store.employees().find((e) => e.id === ids[0])?.projectIds[0] ?? this.store.projects()[0]?.id ?? '';
+        // proposta: il primo progetto della prima persona, sul primo dei suoi contratti
+        const firstProject = this.store.employees().find((e) => e.id === ids[0])?.projectIds[0];
+        const items = this.store.workItems();
+        const first = items.find((i) => i.projectId === firstProject) ?? items[0];
+        const pick = { projectId: first?.projectId ?? '', contractId: first?.contractId ?? '' };
         this.rows.set([
-            { projectId: first, start: '09:00', end: '13:00' },
-            { projectId: first, start: '14:00', end: '18:00' }
+            { ...pick, start: '09:00', end: '13:00' },
+            { ...pick, start: '14:00', end: '18:00' }
         ]);
     }
 
@@ -470,7 +479,9 @@ export class TimesheetBulkFill {
     addRow() {
         const rows = this.rows();
         const last = rows[rows.length - 1];
-        this.rows.set([...rows, { projectId: last?.projectId ?? this.store.projects()[0]?.id ?? '', start: last?.end ?? '09:00', end: '' }]);
+        const first = this.store.workItems()[0];
+        const pick = last ? { projectId: last.projectId, contractId: last.contractId } : { projectId: first?.projectId ?? '', contractId: first?.contractId ?? '' };
+        this.rows.set([...rows, { ...pick, start: last?.end ?? '09:00', end: '' }]);
     }
 
     removeRow(index: number) {

@@ -81,6 +81,27 @@ namespace Timesheet.Infrastructure.Migrations
                     b.ToTable("contracts", (string)null);
                 });
 
+            modelBuilder.Entity("Timesheet.Domain.ContractProject", b =>
+                {
+                    b.Property<string>("ContractId")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("contract_id");
+
+                    b.Property<string>("ProjectId")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("project_id");
+
+                    b.HasKey("ContractId", "ProjectId")
+                        .HasName("pk_contract_projects");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_contract_projects_project_id");
+
+                    b.ToTable("contract_projects", (string)null);
+                });
+
             modelBuilder.Entity("Timesheet.Domain.Employee", b =>
                 {
                     b.Property<int>("Id")
@@ -148,11 +169,6 @@ namespace Timesheet.Infrastructure.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("color");
 
-                    b.Property<string>("ContractId")
-                        .IsRequired()
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("contract_id");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -165,9 +181,6 @@ namespace Timesheet.Infrastructure.Migrations
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("ix_projects_code");
-
-                    b.HasIndex("ContractId")
-                        .HasDatabaseName("ix_projects_contract_id");
 
                     b.ToTable("projects", (string)null);
                 });
@@ -284,6 +297,11 @@ namespace Timesheet.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("ContractId")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("contract_id");
+
                     b.Property<TimeOnly?>("End")
                         .HasColumnType("time without time zone")
                         .HasColumnName("end");
@@ -309,7 +327,13 @@ namespace Timesheet.Infrastructure.Migrations
                     b.HasIndex("WorkDayId")
                         .HasDatabaseName("ix_work_intervals_work_day_id");
 
-                    b.ToTable("work_intervals", (string)null);
+                    b.HasIndex("ContractId", "ProjectId")
+                        .HasDatabaseName("ix_work_intervals_contract_id_project_id");
+
+                    b.ToTable("work_intervals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_work_intervals_contract_needs_project", "contract_id IS NULL OR project_id IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("Timesheet.Domain.AppUser", b =>
@@ -319,6 +343,27 @@ namespace Timesheet.Infrastructure.Migrations
                         .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_users_employees_employee_id");
+                });
+
+            modelBuilder.Entity("Timesheet.Domain.ContractProject", b =>
+                {
+                    b.HasOne("Timesheet.Domain.Contract", "Contract")
+                        .WithMany("Projects")
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_contract_projects_contracts_contract_id");
+
+                    b.HasOne("Timesheet.Domain.Project", "Project")
+                        .WithMany("Contracts")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_contract_projects_projects_project_id");
+
+                    b.Navigation("Contract");
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Timesheet.Domain.EmployeeProject", b =>
@@ -338,18 +383,6 @@ namespace Timesheet.Infrastructure.Migrations
                         .HasConstraintName("fk_employee_projects_projects_project_id");
 
                     b.Navigation("Project");
-                });
-
-            modelBuilder.Entity("Timesheet.Domain.Project", b =>
-                {
-                    b.HasOne("Timesheet.Domain.Contract", "Contract")
-                        .WithMany("Projects")
-                        .HasForeignKey("ContractId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_projects_contracts_contract_id");
-
-                    b.Navigation("Contract");
                 });
 
             modelBuilder.Entity("Timesheet.Domain.UserContractGrant", b =>
@@ -430,6 +463,12 @@ namespace Timesheet.Infrastructure.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_work_intervals_work_days_work_day_id");
 
+                    b.HasOne("Timesheet.Domain.ContractProject", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId", "ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_work_intervals_contract_projects_contract_id_project_id");
+
                     b.Navigation("Project");
                 });
 
@@ -450,6 +489,11 @@ namespace Timesheet.Infrastructure.Migrations
             modelBuilder.Entity("Timesheet.Domain.Employee", b =>
                 {
                     b.Navigation("Projects");
+                });
+
+            modelBuilder.Entity("Timesheet.Domain.Project", b =>
+                {
+                    b.Navigation("Contracts");
                 });
 
             modelBuilder.Entity("Timesheet.Domain.WorkDay", b =>

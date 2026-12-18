@@ -43,8 +43,15 @@ Backend del timesheet Angular (`/apps/timesheet`). Implementa il contratto descr
 
 ## Regole
 
+- Un progetto può far parte di più contratti (`contract_projects`). Ogni intervallo registra il contratto
+  su cui vanno le ore (`contractId`): i permessi e il filtro per contratto valgono per la coppia contratto+progetto.
+- Le persone sono assegnate ai progetti (anche di contratti diversi) e possono lavorarci per qualunque contratto del progetto.
+- Un permesso sul contratto A copre le coppie di A: se il progetto P è anche sul contratto B, le ore di P registrate su B
+  restano nascoste. Un permesso sul singolo progetto copre il progetto su tutti i suoi contratti.
+- In scrittura `contractId` si può omettere solo se l'utente vede il progetto su un solo contratto (lo ricava il server);
+  altrimenti 400. Contratto senza progetto, o progetto che non fa parte del contratto: 400.
 - Le persone visibili sono: tutte per l'admin; se stesso per il consulente; per gli altri, chi ha almeno un progetto accessibile.
-- Gli intervalli dei progetti senza claim vengono restituiti come `{ projectId: null, start, end, restricted: true }`.
+- Gli intervalli delle coppie senza claim vengono restituiti come `{ projectId: null, contractId: null, start, end, restricted: true }`.
 - `PUT` e `bulk` sostituiscono solo gli intervalli accessibili; quelli nascosti restano.
   Se gli orari si sovrappongono a fasce nascoste, o si segna presenza/assenza su una giornata
   che ne contiene, la risposta è **409** `ConflictDto`, che riporta solo le fasce orarie.

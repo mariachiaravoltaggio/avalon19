@@ -12,18 +12,31 @@ public class TimesheetApiTests : IAsyncLifetime
     private const string Date = "2026-12-01";
     private readonly TimesheetApiFactory _factory = new();
 
-    // Silvia Moretti (18) lavora su P7 (escluso per "editor") e P2.
-    public Task InitializeAsync() => _factory.InitializeAsync(new WorkDay
-    {
-        EmployeeId = 18,
-        Date = new DateOnly(2026, 12, 1),
-        Status = DayStatus.Worked,
-        Intervals =
-        [
-            new WorkInterval { ProjectId = "P7", Start = new TimeOnly(9, 0), End = new TimeOnly(13, 0) },
-            new WorkInterval { ProjectId = "P2", Start = new TimeOnly(14, 0), End = new TimeOnly(18, 0) }
-        ]
-    });
+    // Silvia Moretti (18) lavora su P7 (BAD, escluso per "editor") e P2 (ACM).
+    // Sara Romano (4) lavora su P20, che è sia su GSL sia su CVR: "contracts" vede solo la parte CVR.
+    public Task InitializeAsync() => _factory.InitializeAsync(
+        new WorkDay
+        {
+            EmployeeId = 18,
+            Date = new DateOnly(2026, 12, 1),
+            Status = DayStatus.Worked,
+            Intervals =
+            [
+                new WorkInterval { ProjectId = "P7", ContractId = "BAD", Start = new TimeOnly(9, 0), End = new TimeOnly(13, 0) },
+                new WorkInterval { ProjectId = "P2", ContractId = "ACM", Start = new TimeOnly(14, 0), End = new TimeOnly(18, 0) }
+            ]
+        },
+        new WorkDay
+        {
+            EmployeeId = 4,
+            Date = new DateOnly(2026, 12, 1),
+            Status = DayStatus.Worked,
+            Intervals =
+            [
+                new WorkInterval { ProjectId = "P20", ContractId = "GSL", Start = new TimeOnly(9, 0), End = new TimeOnly(12, 0) },
+                new WorkInterval { ProjectId = "P20", ContractId = "CVR", Start = new TimeOnly(14, 0), End = new TimeOnly(16, 0) }
+            ]
+        });
 
     public Task DisposeAsync()
     {
@@ -32,7 +45,10 @@ public class TimesheetApiTests : IAsyncLifetime
     }
 
     private static SaveDayRequest Worked(params (string Project, string Start, string End)[] intervals) =>
-        new("worked", intervals.Select(i => new IntervalDto(i.Project, i.Start, i.End)).ToList());
+        new("worked", intervals.Select(i => new IntervalDto(i.Project, null, i.Start, i.End)).ToList());
+
+    private static SaveDayRequest WorkedOn(params (string Contract, string Project, string Start, string End)[] intervals) =>
+        new("worked", intervals.Select(i => new IntervalDto(i.Project, i.Contract, i.Start, i.End)).ToList());
 
     private async Task<DayDto?> DayAsync(string user, int employeeId = 18)
     {
@@ -203,8 +219,8 @@ public class TimesheetApiTests : IAsyncLifetime
     {
         var request = new BulkSaveRequest(
         [
-            new BulkSaveEntryDto(18, "2026-12-02", "worked", [new IntervalDto("P2", "09:00", "13:00")]),
-            new BulkSaveEntryDto(18, Date, "worked", [new IntervalDto("P2", "09:00", "13:00")])
+            new BulkSaveEntryDto(18, "2026-12-02", "worked", [new IntervalDto("P2", null, "09:00", "13:00")]),
+            new BulkSaveEntryDto(18, Date, "worked", [new IntervalDto("P2", null, "09:00", "13:00")])
         ]);
         var response = await _factory.As("editor").PostAsJsonAsync("/api/timesheet/days/bulk", request);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -214,5 +230,76 @@ public class TimesheetApiTests : IAsyncLifetime
 
         var ok = await _factory.As("editor").PostAsJsonAsync("/api/timesheet/days/bulk", new BulkSaveRequest([request.Entries[0]]));
         Assert.Equal(1, (await ok.Content.ReadFromJsonAsync<BulkSaveResponse>())!.Saved);
+    }
+
+    // ------------------------------------------------------------------ progetti su più contratti
+
+    [Fact]
+    public async Task Project_lists_only_visible_contracts()
+    {
+        var admin = await _factory.As("admin").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
+        Assert.Equal(["BAD", "CVR", "INT"], admin!.Single(p => p.Id == "P34").ContractIds);
+
+        // "contracts" (BAD, CVR, INT): P20 solo per CVR, P31 (EVR, ACM, LGI) per niente
+        var user = await _factory.As("contracts").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
+        Assert.Equal(["CVR"], user!.Single(p => p.Id == "P20").ContractIds);
+        Assert.DoesNotContain(user!, p => p.Id == "P31");
+    }
+
+    [Fact]
+    public async Task Hours_on_a_contract_without_claim_are_masked()
+    {
+        var day = await DayAsync("contracts", employeeId: 4);
+        var visible = Assert.Single(day!.Intervals, i => i.Restricted is null);
+        Assert.Equal(("P20", "CVR", "14:00"), (visible.ProjectId, visible.ContractId, visible.Start));
+        var hidden = Assert.Single(day.Intervals, i => i.Restricted == true);
+        Assert.Equal(((string?)null, (string?)null, "09:00"), (hidden.ProjectId, hidden.ContractId, hidden.Start));
+    }
+
+    [Fact]
+    public async Task Writing_on_a_contract_without_claim_is_forbidden()
+    {
+        var response = await _factory.As("contracts").PutAsJsonAsync($"/api/timesheet/employees/4/days/{Date}", WorkedOn(("GSL", "P20", "14:00", "16:00")));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Save_keeps_hours_of_other_contracts_of_the_same_project()
+    {
+        var response = await _factory.As("contracts").PutAsJsonAsync($"/api/timesheet/employees/4/days/{Date}", WorkedOn(("CVR", "P20", "13:00", "17:00")));
+        response.EnsureSuccessStatusCode();
+        var day = await DayAsync("admin", employeeId: 4);
+        Assert.Equal(
+            ["CVR P20 13:00-17:00", "GSL P20 09:00-12:00"],
+            day!.Intervals.Select(i => $"{i.ContractId} {i.ProjectId} {i.Start}-{i.End}").Order());
+    }
+
+    [Fact]
+    public async Task Contract_is_inferred_when_the_project_has_only_one()
+    {
+        (await _factory.As("admin").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}", Worked(("P2", "09:00", "12:00")))).EnsureSuccessStatusCode();
+        Assert.Equal("ACM", Assert.Single((await DayAsync("admin"))!.Intervals).ContractId);
+    }
+
+    [Fact]
+    public async Task Contract_is_required_when_the_project_has_more_than_one()
+    {
+        var response = await _factory.As("admin").PutAsJsonAsync($"/api/timesheet/employees/4/days/{Date}", Worked(("P20", "09:00", "12:00")));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Project_outside_the_contract_returns_400()
+    {
+        var response = await _factory.As("admin").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}", WorkedOn(("BAD", "P2", "09:00", "12:00")));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contract_users_see_people_of_shared_projects()
+    {
+        // Sara Romano (4): P9 (CVR), P34 (INT, BAD, CVR), P20 (GSL, CVR)
+        var employees = await _factory.As("contracts").GetFromJsonAsync<List<EmployeeDto>>("/api/timesheet/employees");
+        Assert.Equal(["P20", "P34", "P9"], employees!.Single(e => e.Id == 4).ProjectIds.Order());
     }
 }

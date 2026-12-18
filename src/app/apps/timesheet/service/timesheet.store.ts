@@ -4,7 +4,7 @@ import { Observable, firstValueFrom, forkJoin, map, of } from 'rxjs';
 import { TimesheetApi } from '../api/timesheet.api';
 import { ConflictDto, MonthTimesheetDto } from '../models/timesheet.dto';
 import { toContract, toEmployee, toEmployeeMonths, toIsoDate, toIsoMonth, toIntervalDtos, toProject, toSaveDayRequest } from '../models/timesheet.mapper';
-import { Contract, EditableStatus, EmployeeMonth, IncompleteInterval, Project, WorkInterval, unknownProject } from '../models/timesheet.model';
+import { Contract, EditableStatus, EmployeeMonth, IncompleteInterval, Project, WorkInterval, WorkItem, unknownProject, workItemKey } from '../models/timesheet.model';
 
 export interface BulkDayInput {
     employeeId: number;
@@ -53,6 +53,20 @@ export class TimesheetStore {
         return this.projectsRes.value().map((p, i) => toProject(p, i, contracts));
     });
 
+    /** coppie contratto+progetto visibili, ordinate per contratto e codice: le scelte per registrare le ore */
+    readonly workItems = computed<WorkItem[]>(() => {
+        const contracts = new Map(this.contracts().map((c) => [c.id, c.name]));
+        return this.projects()
+            .reduce<WorkItem[]>(
+                (acc, p) =>
+                    acc.concat(
+                        p.contractIds.map((c) => ({ key: workItemKey(c, p.id), contractId: c, contract: contracts.get(c) ?? c, projectId: p.id, code: p.code, name: p.name, color: p.color }))
+                    ),
+                []
+            )
+            .sort((a, b) => a.contract.localeCompare(b.contract) || a.code.localeCompare(b.code));
+    });
+
     readonly employees = computed(() => this.employeesRes.value().map(toEmployee));
 
     /** griglia del mese: sempre completa (giorni e persone), vuota finché i dati non arrivano */
@@ -79,10 +93,15 @@ export class TimesheetStore {
         return this.contracts().find((c) => c.id === id);
     }
 
+    /** nome del contratto (l'id se non è tra quelli visibili) */
+    contractName(id: string | null | undefined): string {
+        return id ? (this.contract(id)?.name ?? id) : '';
+    }
+
     /** id dei progetti di un contratto */
     projectsOfContract(contractId: string): string[] {
         return this.projects()
-            .filter((p) => p.contractId === contractId)
+            .filter((p) => p.contractIds.includes(contractId))
             .map((p) => p.id);
     }
 

@@ -3,8 +3,9 @@ import { inject } from '@angular/core';
 import { Observable, delay, filter, forkJoin, from, map, of, switchMap, throwError } from 'rxjs';
 import { TIMESHEET_API_URL } from '../api/timesheet.api';
 import { BulkSaveRequest, ContractDto, CurrentUserDto, EmployeeDto, MonthTimesheetDto, ProjectDto, SaveDayRequest } from '../models/timesheet.dto';
-import type { MockConflict, TimesheetMockDb } from './timesheet.mock-db';
+import type { MockAccess, MockConflict, TimesheetMockDb } from './timesheet.mock-db';
 import { MockUser, currentMockUserId } from './mock.config';
+import { workItemKey } from '../models/timesheet.model';
 
 /** file statici in public/mock/timesheet */
 const MOCK_FILES = 'mock/timesheet';
@@ -45,31 +46,31 @@ export const timesheetMockInterceptor: HttpInterceptorFn = (req, next) => {
     // GET /employees: solo le persone visibili, con i soli progetti visibili
     if (path === 'employees') {
         return scope(req, next).pipe(
-            map((sc) => sc.visible.map((e) => ({ ...e, projectIds: e.projectIds.filter((p) => !sc.denied.has(p)) }))),
+            map((sc) => sc.visible.map((e) => ({ ...e, projectIds: e.projectIds.filter((p) => sc.projects.has(p)) }))),
             switchMap(respond)
         );
     }
 
-    // GET /projects: solo quelli per cui l'utente ha il claim
+    // GET /projects: solo quelli con almeno una coppia contratto+progetto con claim, con i soli contratti visibili
     if (path === 'projects') {
         return forkJoin([file<ProjectDto[]>(req, next, 'projects'), scope(req, next)]).pipe(
-            map(([projects, sc]) => projects.filter((p) => !sc.denied.has(p.id))),
+            map(([projects, sc]) => projects.filter((p) => sc.projects.has(p.id)).map((p) => ({ ...p, contractIds: p.contractIds.filter((c) => sc.items.has(workItemKey(c, p.id))) }))),
             switchMap(respond)
         );
     }
 
-    // GET /contracts: solo quelli con almeno un progetto accessibile
+    // GET /contracts: solo quelli con almeno una coppia contratto+progetto accessibile
     if (path === 'contracts') {
-        return forkJoin([file<ContractDto[]>(req, next, 'contracts'), file<ProjectDto[]>(req, next, 'projects'), scope(req, next)]).pipe(
-            map(([contracts, projects, sc]) => contracts.filter((c) => projects.some((p) => p.contractId === c.id && !sc.denied.has(p.id)))),
+        return forkJoin([file<ContractDto[]>(req, next, 'contracts'), scope(req, next)]).pipe(
+            map(([contracts, sc]) => contracts.filter((c) => [...sc.items].some((k) => k.startsWith(c.id + '|')))),
             switchMap(respond)
         );
     }
 
-    // GET /months/{yyyy-MM}: solo le persone visibili; intervalli dei progetti senza claim "restricted" (solo orari)
+    // GET /months/{yyyy-MM}: solo le persone visibili; intervalli delle coppie senza claim "restricted" (solo orari)
     if (parts[0] === 'months' && /^\d{4}-\d{2}$/.test(parts[1] ?? '')) {
         return forkJoin([mockDb(), scope(req, next)]).pipe(
-            map(([db, sc]) => mask(db.month(parts[1], sc.visible), sc.denied)),
+            map(([db, sc]) => mask(db.month(parts[1], sc.visible, sc.contractsOf), sc)),
             switchMap(respond)
         );
     }
@@ -85,7 +86,7 @@ function write(req: HttpRequest<unknown>, next: HttpHandlerFn, parts: string[], 
         const id = Number(parts[1]);
         if (!visible(id)) return forbidden(req);
         if (req.method === 'PUT') {
-            return mockDb().pipe(switchMap((db) => guard(req, () => db.saveDay(sc.all.find((e) => e.id === id)!, parts[3], req.body as SaveDayRequest, sc.denied))));
+            return mockDb().pipe(switchMap((db) => guard(req, () => db.saveDay(sc.all.find((e) => e.id === id)!, parts[3], req.body as SaveDayRequest, access(sc)))));
         }
         if (req.method === 'DELETE') {
             return mockDb().pipe(switchMap((db) => (db.resetDay(id, parts[3]), respond(null, 204))));
@@ -96,7 +97,7 @@ function write(req: HttpRequest<unknown>, next: HttpHandlerFn, parts: string[], 
     if (req.method === 'POST' && path === 'days/bulk') {
         const entries = (req.body as BulkSaveRequest).entries;
         if (entries.some((e) => !visible(e.employeeId))) return forbidden(req);
-        return mockDb().pipe(switchMap((db) => guard(req, () => ({ saved: db.saveDays(entries, sc.all, sc.denied) }))));
+        return mockDb().pipe(switchMap((db) => guard(req, () => ({ saved: db.saveDays(entries, sc.all, access(sc)) }))));
     }
 
     return notFound(req);
@@ -131,8 +132,12 @@ function user(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<MockUs
 /** cosa può vedere l'utente simulato (nel backend vero: dai claim del token) */
 interface Scope {
     user: MockUser;
-    /** progetti senza claim */
-    denied: Set<string>;
+    /** coppie contratto+progetto con claim ("contratto|progetto") */
+    items: Set<string>;
+    /** progetti con almeno una coppia visibile */
+    projects: Set<string>;
+    /** contratti di ogni progetto (tutti: servono per generare i dati) */
+    contractsOf: Map<string, string[]>;
     /** persone visibili (con tutti i loro progetti: servono per generare i dati) */
     visible: EmployeeDto[];
     all: EmployeeDto[];
@@ -141,28 +146,47 @@ interface Scope {
 function scope(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<Scope> {
     return forkJoin([user(req, next), file<ProjectDto[]>(req, next, 'projects'), employees(req, next)]).pipe(
         map(([u, projects, all]) => {
-            if (u.role === 'admin') return { user: u, denied: new Set<string>(), visible: all, all };
+            const contractsOf = new Map(projects.map((p) => [p.id, p.contractIds]));
             const self = u.employeeId != null ? all.find((e) => e.id === u.employeeId) : undefined;
-            const denied = new Set(u.deniedProjectIds ?? []);
+            const denied = new Set(u.role === 'admin' ? [] : (u.deniedProjectIds ?? []));
+            const items = new Set<string>();
             for (const p of projects) {
-                // consulente: solo i progetti a cui è assegnato; altrimenti: solo i contratti consentiti
-                if (u.employeeId != null && !self?.projectIds.includes(p.id)) denied.add(p.id);
-                if (u.allowedContractIds && !u.allowedContractIds.includes(p.contractId)) denied.add(p.id);
+                if (denied.has(p.id)) continue;
+                // consulente: solo i progetti a cui è assegnato (su tutti i loro contratti)
+                if (u.role !== 'admin' && u.employeeId != null && !self?.projectIds.includes(p.id)) continue;
+                for (const c of p.contractIds) {
+                    // utente con contratti limitati: solo le coppie di quei contratti
+                    if (u.role !== 'admin' && u.allowedContractIds && !u.allowedContractIds.includes(c)) continue;
+                    items.add(workItemKey(c, p.id));
+                }
             }
-            // consulente: solo se stesso; altrimenti chi ha almeno un progetto visibile
-            const visible = u.employeeId != null ? (self ? [self] : []) : all.filter((e) => e.projectIds.some((p) => !denied.has(p)));
-            return { user: u, denied, visible, all };
+            const visibleProjects = new Set([...items].map((k) => k.split('|')[1]));
+            // admin: tutti; consulente: solo se stesso; altrimenti chi ha almeno un progetto visibile
+            const visible = u.role === 'admin' ? all : u.employeeId != null ? (self ? [self] : []) : all.filter((e) => e.projectIds.some((p) => visibleProjects.has(p)));
+            return { user: u, items, projects: visibleProjects, contractsOf, visible, all };
         })
     );
 }
 
-/** nasconde progetto degli intervalli senza claim, lasciando solo gli orari */
-function mask(month: MonthTimesheetDto, denied: Set<string>): MonthTimesheetDto {
+/** regole di accesso passate al database finto */
+function access(sc: Scope): MockAccess {
+    return {
+        /** intervallo visibile: senza progetto sempre; altrimenti se la coppia contratto+progetto ha il claim */
+        canSee: (i: { projectId?: string | null; contractId?: string | null }) => !i.projectId || sc.items.has(workItemKey(i.contractId ?? '', i.projectId)),
+        /** contratti visibili di un progetto (per ricavare il contratto quando manca) */
+        contractsOf: (projectId: string) => (sc.contractsOf.get(projectId) ?? []).filter((c) => sc.items.has(workItemKey(c, projectId))),
+        allContractsOf: (projectId: string) => sc.contractsOf.get(projectId) ?? []
+    };
+}
+
+/** nasconde progetto e contratto degli intervalli senza claim, lasciando solo gli orari */
+function mask(month: MonthTimesheetDto, sc: Scope): MonthTimesheetDto {
+    const { canSee } = access(sc);
     return {
         ...month,
         employees: month.employees.map((e) => ({
             ...e,
-            days: e.days.map((d) => ({ ...d, intervals: d.intervals.map((i) => (i.projectId && denied.has(i.projectId) ? { projectId: null, start: i.start, end: i.end, restricted: true } : i)) }))
+            days: e.days.map((d) => ({ ...d, intervals: d.intervals.map((i) => (canSee(i) ? i : { projectId: null, contractId: null, start: i.start, end: i.end, restricted: true })) }))
         }))
     };
 }

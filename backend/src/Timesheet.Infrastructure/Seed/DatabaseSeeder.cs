@@ -14,7 +14,14 @@ public static class DatabaseSeeder
         if (await db.Contracts.AnyAsync(ct)) return;
 
         db.Contracts.AddRange(SeedCatalog.Contracts.Select(c => new Contract { Id = c.Id, Name = c.Name }));
-        db.Projects.AddRange(SeedCatalog.Projects.Select(p => new Project { Id = p.Id, Code = p.Code, Name = p.Name, ContractId = p.ContractId, Color = p.Color }));
+        db.Projects.AddRange(SeedCatalog.Projects.Select(p => new Project
+        {
+            Id = p.Id,
+            Code = p.Code,
+            Name = p.Name,
+            Color = p.Color,
+            Contracts = p.ContractIds.Select(c => new ContractProject { ContractId = c, ProjectId = p.Id }).ToList()
+        }));
         db.Employees.AddRange(SeedCatalog.Employees.Select(e => new Employee
         {
             Id = e.Id,
@@ -36,12 +43,14 @@ public static class DatabaseSeeder
         }));
         await db.SaveChangesAsync(ct);
 
+        var contractsOf = SeedCatalog.Projects.ToDictionary(p => p.Id, p => p.ContractIds);
+
         // timesheet demo: dal primo giorno di (oggi - demoMonths + 1) fino a oggi
         var first = new DateOnly(today.Year, today.Month, 1).AddMonths(-(demoMonths - 1));
         for (var m = first; m <= today; m = m.AddMonths(1))
         {
             foreach (var e in SeedCatalog.Employees)
-                db.WorkDays.AddRange(DemoTimesheetGenerator.Month(e.Id, e.ProjectIds, m.Year, m.Month, today));
+                db.WorkDays.AddRange(DemoTimesheetGenerator.Month(e.Id, e.ProjectIds, contractsOf, m.Year, m.Month, today));
         }
         await db.SaveChangesAsync(ct);
     }
@@ -50,7 +59,8 @@ public static class DatabaseSeeder
 /// <summary>Port C# del generatore dei mock (timesheet.mock-db.ts).</summary>
 public static class DemoTimesheetGenerator
 {
-    public static IEnumerable<WorkDay> Month(int employeeId, string[] projectIds, int year, int month, DateOnly today)
+    /// <param name="contractsOf">contratti di ogni progetto: le ore di un progetto su più contratti vanno a uno di questi, a rotazione per giorno</param>
+    public static IEnumerable<WorkDay> Month(int employeeId, string[] projectIds, IReadOnlyDictionary<string, string[]> contractsOf, int year, int month, DateOnly today)
     {
         var rand = Rng(year * 10000 + month * 100 + employeeId);
         var days = DateTime.DaysInMonth(year, month);
@@ -66,6 +76,11 @@ public static class DemoTimesheetGenerator
                 continue;
             }
             var intervals = GenerateDay(rand, projectIds);
+            foreach (var iv in intervals)
+            {
+                var contracts = contractsOf[iv.ProjectId!];
+                iv.ContractId = contracts[(d + employeeId) % contracts.Length];
+            }
             // ~5% delle giornate: uscita non timbrata sull'ultimo intervallo
             if (rand() < 0.05) intervals[^1].End = null;
             yield return new WorkDay { EmployeeId = employeeId, Date = date, Status = DayStatus.Worked, Intervals = intervals, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "seed" };

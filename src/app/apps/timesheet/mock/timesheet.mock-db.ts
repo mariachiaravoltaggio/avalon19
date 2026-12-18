@@ -11,6 +11,16 @@ const LEGACY_KEY = 'avalon.timesheet.overrides';
 
 type Override = SaveDayRequest;
 
+/** Regole di accesso dell'utente simulato (calcolate dall'interceptor). */
+export interface MockAccess {
+    /** intervallo visibile: senza progetto sempre; altrimenti se la coppia contratto+progetto ha il claim */
+    canSee(i: { projectId?: string | null; contractId?: string | null }): boolean;
+    /** contratti visibili di un progetto */
+    contractsOf(projectId: string): string[];
+    /** tutti i contratti di un progetto (per rigenerare le giornate, comprese le ore non visibili) */
+    allContractsOf(projectId: string): string[];
+}
+
 /** Salvataggio rifiutato: orari sovrapposti a progetti senza claim (diventa una risposta 409). */
 export class MockConflict extends Error {
     constructor(readonly body: ConflictDto) {
@@ -39,8 +49,16 @@ export class TimesheetMockDb {
     /** chiave "idDipendente|yyyy-MM-dd" */
     private overrides = new Map<string, Override>(this.load());
 
-    /** Mese "yyyy-MM": giornate generate + modifiche salvate. Weekend, festivi e giorni futuri vuoti sono omessi. */
-    month(month: string, employees: EmployeeDto[], today = new Date()): MonthTimesheetDto {
+    /**
+     * Mese "yyyy-MM": giornate generate + modifiche salvate. Weekend, festivi e giorni futuri vuoti sono omessi.
+     * contractsOf: contratti di ogni progetto; le ore di un progetto su più contratti vanno a uno di questi, a rotazione per giorno.
+     */
+    month(month: string, employees: EmployeeDto[], contractsOf: Map<string, string[]>, today = new Date()): MonthTimesheetDto {
+        // modifiche salvate prima dei contratti sugli intervalli: contratto ricavato se il progetto ne ha uno solo
+        const withContract = (i: IntervalDto): IntervalDto => {
+            const only = i.projectId ? contractsOf.get(i.projectId) : undefined;
+            return i.contractId || !only || only.length !== 1 ? i : { ...i, contractId: only[0] };
+        };
         const [year, m] = month.split('-').map(Number);
         const daysInMonth = new Date(year, m, 0).getDate();
         const todayKey = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
@@ -61,14 +79,17 @@ export class TimesheetMockDb {
                     if (workday && r < 0.09) generated = { date: iso, status: 'absent', intervals: [] };
                     else if (workday) {
                         const slots = this.generateDay(rand, employee.projectIds);
-                        const intervals: IntervalDto[] = slots.map((s) => ({ projectId: s.projectId, start: minutesToTime(s.start), end: minutesToTime(s.end) }));
+                        const intervals: IntervalDto[] = slots.map((s) => {
+                            const contracts = contractsOf.get(s.projectId) ?? [];
+                            return { projectId: s.projectId, contractId: contracts[(d + employee.id) % contracts.length] ?? null, start: minutesToTime(s.start), end: minutesToTime(s.end) };
+                        });
                         // ~5% delle giornate: uscita non timbrata sull'ultimo intervallo
                         if (rand() < 0.05) intervals[intervals.length - 1].end = null;
                         generated = { date: iso, status: 'worked', intervals };
                     }
 
                     const override = this.overrides.get(this.key(employee.id, iso));
-                    if (override) days.push({ date: iso, ...override, edited: true });
+                    if (override) days.push({ date: iso, ...override, intervals: override.intervals.map(withContract), edited: true });
                     else if (generated) days.push(generated);
                 }
                 return { employeeId: employee.id, days };
@@ -80,8 +101,8 @@ export class TimesheetMockDb {
      * Come farebbe il backend: sostituisce solo gli intervalli dei progetti accessibili,
      * mantiene quelli dei progetti senza claim e rifiuta le sovrapposizioni.
      */
-    saveDay(employee: EmployeeDto, date: string, body: SaveDayRequest, denied: Set<string>): DayDto {
-        const { override, occupied } = this.merge(employee, date, body, denied);
+    saveDay(employee: EmployeeDto, date: string, body: SaveDayRequest, access: MockAccess): DayDto {
+        const { override, occupied } = this.merge(employee, date, body, access);
         if (occupied.length) throw new MockConflict({ message: 'Orario già occupato', occupied });
         this.overrides.set(this.key(employee.id, date), override);
         this.persist();
@@ -94,14 +115,14 @@ export class TimesheetMockDb {
     }
 
     /** tutto o niente: se una giornata è in conflitto non salva nulla */
-    saveDays(entries: BulkSaveEntryDto[], employees: EmployeeDto[], denied: Set<string>): number {
+    saveDays(entries: BulkSaveEntryDto[], employees: EmployeeDto[], access: MockAccess): number {
         const byId = new Map(employees.map((e) => [e.id, e]));
-        const merged = entries.map(({ employeeId, date, ...body }) => ({ employeeId, date, ...this.merge(byId.get(employeeId)!, date, body, denied) }));
+        const merged = entries.map(({ employeeId, date, ...body }) => ({ employeeId, date, ...this.merge(byId.get(employeeId)!, date, body, access) }));
         const conflicts = merged.filter((m) => m.occupied.length);
         if (conflicts.length) {
             throw new MockConflict({
                 message: `${conflicts.length} giornate con orari già occupati`,
-                occupied: conflicts.flatMap((c) => c.occupied),
+                occupied: conflicts.reduce<TimeRangeDto[]>((acc, c) => acc.concat(c.occupied), []),
                 days: conflicts.map((c) => ({ employeeId: c.employeeId, date: c.date, occupied: c.occupied }))
             });
         }
@@ -110,11 +131,16 @@ export class TimesheetMockDb {
         return entries.length;
     }
 
-    /** giornata salvata = intervalli inviati (solo progetti accessibili) + intervalli esistenti dei progetti senza claim */
-    private merge(employee: EmployeeDto, date: string, body: SaveDayRequest, denied: Set<string>): { override: Override; occupied: TimeRangeDto[] } {
-        const current = this.day(employee, date);
-        const kept = current?.status === 'worked' ? current.intervals.filter((i) => i.projectId && denied.has(i.projectId)) : [];
-        const posted = body.status === 'worked' ? (body.intervals ?? []).filter((i) => !i.restricted && !(i.projectId && denied.has(i.projectId))) : [];
+    /** giornata salvata = intervalli inviati (solo coppie contratto+progetto accessibili) + intervalli esistenti delle coppie senza claim */
+    private merge(employee: EmployeeDto, date: string, body: SaveDayRequest, access: MockAccess): { override: Override; occupied: TimeRangeDto[] } {
+        const current = this.day(employee, date, access);
+        const kept = current?.status === 'worked' ? current.intervals.filter((i) => !access.canSee(i)) : [];
+        // contratto non indicato: ricavato se l'utente vede il progetto su un solo contratto (come il backend)
+        const withContract = (i: IntervalDto): IntervalDto => {
+            const visible = i.projectId && !i.contractId ? access.contractsOf(i.projectId) : [];
+            return visible.length === 1 ? { ...i, contractId: visible[0] } : i;
+        };
+        const posted = body.status === 'worked' ? (body.intervals ?? []).filter((i) => !i.restricted).map(withContract).filter((i) => access.canSee(i)) : [];
         const range = (i: IntervalDto) => ({ start: timeToMinutes(i.start), end: timeToMinutes(i.end) });
         const keptRanges = kept.filter((k) => k.start && k.end);
         const occupied =
@@ -125,9 +151,10 @@ export class TimesheetMockDb {
         return { override: { status: body.status, intervals }, occupied: occupied.map((k) => ({ start: k.start!, end: k.end! })) };
     }
 
-    /** giornata attuale (modifica salvata o generata), con i projectId reali */
-    private day(employee: EmployeeDto, date: string): DayDto | undefined {
-        return this.month(date.slice(0, 7), [employee]).employees[0].days.find((d) => d.date === date);
+    /** giornata attuale (modifica salvata o generata), con projectId e contractId reali */
+    private day(employee: EmployeeDto, date: string, access: MockAccess): DayDto | undefined {
+        const contractsOf = new Map(employee.projectIds.map((p) => [p, access.allContractsOf(p)]));
+        return this.month(date.slice(0, 7), [employee], contractsOf).employees[0].days.find((d) => d.date === date);
     }
 
     private key(employeeId: number, date: string) {
@@ -155,7 +182,9 @@ export class TimesheetMockDb {
     }
 
     private persist() {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(this.overrides)));
+        const data: Record<string, Override> = {};
+        this.overrides.forEach((o, k) => (data[k] = o));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
 
     /** Una giornata: entrata 8:00-9:30, pausa pranzo, 6-9 ore totali divise su 1, 2 o 3 progetti. */

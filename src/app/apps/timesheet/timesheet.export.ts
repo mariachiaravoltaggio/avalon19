@@ -2,7 +2,7 @@ import type { Borders, Cell, Fill, Workbook, Worksheet } from 'exceljs';
 import { DayEntry, EmployeeMonth, MAX_DAILY_MINUTES, Project, fullDayMinutes } from './models/timesheet.model';
 import { holidayName } from './holidays';
 import { PRESENCE, isPresence } from './presence';
-import { clock } from './timesheet.utils';
+import { WorkFilter, clock, matchesFilter } from './timesheet.utils';
 
 export interface ExportOptions {
     rows: EmployeeMonth[];
@@ -10,9 +10,11 @@ export interface ExportOptions {
     today: Date;
     /** descrizione dei filtri attivi, es. "Contratto: Banca Adriatica" */
     filterLabel: string;
-    /** progetti del filtro attivo (contratto o progetto); null = tutti */
-    projectIds: string[] | null;
+    /** filtro attivo (contratto o progetto); null = tutto */
+    filter: WorkFilter | null;
     project: (id: string) => Project;
+    /** nome del contratto su cui sono registrate le ore */
+    contractName: (id: string | null) => string;
 }
 
 // palette pastello coerente con la griglia (ARGB)
@@ -48,13 +50,12 @@ type ExportDay = DayEntry & { fullTotal: number; fullIncomplete: number };
 type ExportRow = Omit<EmployeeMonth, 'days'> & { days: ExportDay[] };
 type Opts = Omit<ExportOptions, 'rows'> & { rows: ExportRow[]; filtered: boolean };
 
-/** Applica il filtro contratto/progetto alle ore: restano solo gli intervalli dei progetti selezionati. */
-function applyProjectFilter(rows: EmployeeMonth[], projectIds: string[] | null): ExportRow[] {
-    const allowed = projectIds ? new Set(projectIds) : null;
+/** Applica il filtro contratto/progetto alle ore: restano solo gli intervalli che vi rientrano. */
+function applyFilter(rows: EmployeeMonth[], filter: WorkFilter | null): ExportRow[] {
     return rows.map((row) => {
         const days = row.days.map((d) => {
-            const intervals = allowed ? d.intervals.filter((i) => allowed.has(i.projectId)) : d.intervals;
-            const incomplete = allowed ? d.incomplete.filter((i) => i.projectId !== null && allowed.has(i.projectId)) : d.incomplete;
+            const intervals = d.intervals.filter((i) => matchesFilter(filter, i));
+            const incomplete = filter ? d.incomplete.filter((i) => matchesFilter(filter, i)) : d.incomplete;
             return { ...d, intervals, incomplete, total: intervals.reduce((s, i) => s + i.end - i.start, 0), fullTotal: fullDayMinutes(d), fullIncomplete: d.incomplete.length };
         });
         return { ...row, days, total: days.reduce((s, d) => s + d.total, 0) };
@@ -63,7 +64,7 @@ function applyProjectFilter(rows: EmployeeMonth[], projectIds: string[] | null):
 
 /** Crea e scarica il file Excel del mese, con il filtro attivo applicato a persone e ore. */
 export async function exportMonthXlsx(input: ExportOptions): Promise<void> {
-    const opts: Opts = { ...input, rows: applyProjectFilter(input.rows, input.projectIds), filtered: !!input.projectIds };
+    const opts: Opts = { ...input, rows: applyFilter(input.rows, input.filter), filtered: !!input.filter };
     const mod = await import('exceljs');
     const ExcelJS = ((mod as unknown as { default?: typeof mod }).default ?? mod) as typeof mod;
     const wb: Workbook = new ExcelJS.Workbook();
@@ -217,12 +218,12 @@ function buildDetailSheet(ws: Worksheet, opts: Opts) {
             }
             for (const iv of day.intervals) {
                 const p = opts.project(iv.projectId);
-                ws.addRow({ ...base, code: p.code, project: p.name, contract: p.contract, start: xlTime(iv.start), end: xlTime(iv.end), duration: xlTime(iv.end - iv.start), note: holiday ?? '' });
+                ws.addRow({ ...base, code: p.code, project: p.name, contract: opts.contractName(iv.contractId), start: xlTime(iv.start), end: xlTime(iv.end), duration: xlTime(iv.end - iv.start), note: holiday ?? '' });
             }
             for (const iv of day.incomplete) {
                 const p = iv.projectId ? opts.project(iv.projectId) : null;
-                const missing = [!iv.projectId && 'progetto', iv.start === null && 'entrata', iv.end === null && 'uscita'].filter(Boolean).join(', ');
-                const added = ws.addRow({ ...base, code: p?.code ?? '', project: p?.name ?? '', contract: p?.contract ?? '', start: iv.start === null ? null : xlTime(iv.start), end: iv.end === null ? null : xlTime(iv.end), note: `Incompleto: manca ${missing}` });
+                const missing = [!iv.projectId ? 'progetto' : !iv.contractId && 'contratto', iv.start === null && 'entrata', iv.end === null && 'uscita'].filter(Boolean).join(', ');
+                const added = ws.addRow({ ...base, code: p?.code ?? '', project: p?.name ?? '', contract: opts.contractName(iv.contractId), start: iv.start === null ? null : xlTime(iv.start), end: iv.end === null ? null : xlTime(iv.end), note: `Incompleto: manca ${missing}` });
                 added.eachCell((c) => (c.fill = fill('FFFEF9C3')));
             }
         }
@@ -230,7 +231,7 @@ function buildDetailSheet(ws: Worksheet, opts: Opts) {
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 10 } };
 }
 
-/** Foglio 3: ore per progetto e per dipendente. */
+/** Foglio 3: ore per contratto, progetto e dipendente (un progetto su più contratti ha una riga per contratto). */
 function buildProjectSheet(ws: Worksheet, opts: Opts) {
     ws.columns = [
         { header: 'Contratto', key: 'contract', width: 20 },
@@ -242,18 +243,18 @@ function buildProjectSheet(ws: Worksheet, opts: Opts) {
     ];
     styleHeaderRow(ws);
 
-    const map = new Map<string, { p: Project; name: string; minutes: number; days: Set<number> }>();
+    const map = new Map<string, { p: Project; contract: string; name: string; minutes: number; days: Set<number> }>();
     for (const row of opts.rows)
         for (const day of row.days)
             for (const iv of day.intervals) {
-                const key = `${iv.projectId}|${row.employee.id}`;
-                const entry = map.get(key) ?? { p: opts.project(iv.projectId), name: row.employee.name, minutes: 0, days: new Set<number>() };
+                const key = `${iv.contractId}|${iv.projectId}|${row.employee.id}`;
+                const entry = map.get(key) ?? { p: opts.project(iv.projectId), contract: opts.contractName(iv.contractId), name: row.employee.name, minutes: 0, days: new Set<number>() };
                 entry.minutes += iv.end - iv.start;
                 entry.days.add(day.date.getDate());
                 map.set(key, entry);
             }
-    const entries = [...map.values()].sort((a, b) => a.p.contract.localeCompare(b.p.contract) || a.p.code.localeCompare(b.p.code) || a.name.localeCompare(b.name));
-    for (const e of entries) ws.addRow({ contract: e.p.contract, code: e.p.code, project: e.p.name, name: e.name, days: e.days.size, hours: xlTime(e.minutes) });
+    const entries = [...map.values()].sort((a, b) => a.contract.localeCompare(b.contract) || a.p.code.localeCompare(b.p.code) || a.name.localeCompare(b.name));
+    for (const e of entries) ws.addRow({ contract: e.contract, code: e.p.code, project: e.p.name, name: e.name, days: e.days.size, hours: xlTime(e.minutes) });
 
     const last = entries.length + 1;
     const total = ws.addRow({ contract: 'Totale', hours: { formula: `SUM(F2:F${last})`, result: xlTime(entries.reduce((s, e) => s + e.minutes, 0)) } });

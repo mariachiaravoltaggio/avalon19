@@ -21,14 +21,21 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
 
     public async Task<IReadOnlyList<ContractDto>> ContractsAsync(UserScope scope, CancellationToken ct)
     {
-        var contracts = await db.Contracts.AsNoTracking().Include(c => c.Projects).OrderBy(c => c.Name).ToListAsync(ct);
-        return contracts.Where(c => c.Projects.Any(p => scope.Projects.Contains(p.Id))).Select(c => new ContractDto(c.Id, c.Name)).ToList();
+        // contratti con almeno una coppia contratto+progetto visibile
+        var visible = scope.Items.Select(i => i.ContractId).ToHashSet();
+        var contracts = await db.Contracts.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
+        return contracts.Where(c => visible.Contains(c.Id)).Select(c => new ContractDto(c.Id, c.Name)).ToList();
     }
 
     public async Task<IReadOnlyList<ProjectDto>> ProjectsAsync(UserScope scope, CancellationToken ct)
     {
         var projects = await db.Projects.AsNoTracking().ToListAsync(ct);
-        return projects.Where(p => scope.Projects.Contains(p.Id)).OrderBy(p => NaturalKey(p.Id)).Select(p => new ProjectDto(p.Id, p.Code, p.Name, p.ContractId, p.Color)).ToList();
+        var contractsOf = scope.Items.ToLookup(i => i.ProjectId, i => i.ContractId);
+        return projects
+            .Where(p => scope.Projects.Contains(p.Id))
+            .OrderBy(p => NaturalKey(p.Id))
+            .Select(p => new ProjectDto(p.Id, p.Code, p.Name, contractsOf[p.Id].Order().ToList(), p.Color))
+            .ToList();
     }
 
     public async Task<IReadOnlyList<EmployeeDto>> EmployeesAsync(UserScope scope, CancellationToken ct)
@@ -76,7 +83,7 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
         if (!scope.Employees.Contains(employeeId)) return new WriteResult.Forbidden("Persona non visibile");
         var day = await LoadDayAsync(employeeId, date, ct);
         if (day is null) return new WriteResult.Ok(null);
-        var kept = day.Intervals.Where(i => !scope.CanSee(i.ProjectId)).ToList();
+        var kept = day.Intervals.Where(i => !scope.CanSee(i)).ToList();
         if (kept.Count == 0) db.WorkDays.Remove(day);
         else
         {
@@ -148,10 +155,25 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
             foreach (var (iv, i) in (intervals ?? []).Select((iv, i) => (iv, i)))
             {
                 if (iv.Restricted == true) continue; // mai dal client: ignorato
-                if (iv.ProjectId is not null && !scope.CanSee(iv.ProjectId)) return Fail(new WriteResult.Forbidden($"Progetto non accessibile: {iv.ProjectId}"));
+                var projectId = string.IsNullOrEmpty(iv.ProjectId) ? null : iv.ProjectId;
+                var contractId = string.IsNullOrEmpty(iv.ContractId) ? null : iv.ContractId;
+                if (projectId is null && contractId is not null) return Fail(Invalid($"intervals[{i}]", "Contratto senza progetto"));
+                if (projectId is not null && contractId is null)
+                {
+                    // contratto non indicato: lo ricava solo se l'utente vede il progetto su un solo contratto
+                    var candidates = scope.Items.Where(x => x.ProjectId == projectId).Select(x => x.ContractId).ToList();
+                    if (candidates.Count == 0) return Fail(new WriteResult.Forbidden($"Progetto non accessibile: {projectId}"));
+                    if (candidates.Count > 1) return Fail(Invalid($"intervals[{i}]", $"Indica il contratto: il progetto {projectId} è su più contratti"));
+                    contractId = candidates[0];
+                }
+                if (projectId is not null && !scope.CanSee(contractId, projectId))
+                    // l'admin vede tutte le coppie: se non la vede, la coppia non esiste
+                    return Fail(scope.User.Role == UserRole.Admin
+                        ? Invalid($"intervals[{i}]", $"Il progetto {projectId} non fa parte del contratto {contractId}")
+                        : new WriteResult.Forbidden($"Progetto non accessibile per il contratto: {contractId} {projectId}"));
                 if (!TryParseTime(iv.Start, out var start) || !TryParseTime(iv.End, out var end)) return Fail(Invalid($"intervals[{i}]", "Orario non valido (HH:mm)"));
                 if (start is not null && end is not null && end <= start) return Fail(Invalid($"intervals[{i}]", "L'ora di fine deve essere successiva all'inizio"));
-                posted.Add(new WorkInterval { ProjectId = string.IsNullOrEmpty(iv.ProjectId) ? null : iv.ProjectId, Start = start, End = end });
+                posted.Add(new WorkInterval { ProjectId = projectId, ContractId = contractId, Start = start, End = end });
             }
             var complete = posted.Where(p => p.ProjectId is not null && p.HasTimes).Select(Range).ToList();
             for (var a = 0; a < complete.Count; a++)
@@ -159,7 +181,7 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
                     if (complete[a].Overlaps(complete[b])) return Fail(Invalid("intervals", $"Intervalli sovrapposti: {complete[a]} e {complete[b]}"));
         }
 
-        var kept = day is { Status: DayStatus.Worked } ? day.Intervals.Where(i => !scope.CanSee(i.ProjectId)).ToList() : [];
+        var kept = day is { Status: DayStatus.Worked } ? day.Intervals.Where(i => !scope.CanSee(i)).ToList() : [];
         var keptRanges = kept.Where(k => k.HasTimes).Select(Range).ToList();
         var occupied = status == DayStatus.Worked
             ? keptRanges.Where(k => posted.Where(p => p.HasTimes).Select(Range).Any(k.Overlaps)).ToList()
@@ -204,9 +226,9 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
         d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         StatusText(d.Status),
         d.Status == DayStatus.Worked
-            ? d.Intervals.OrderBy(i => i.Start ?? TimeOnly.MaxValue).Select(i => scope.CanSee(i.ProjectId)
-                ? new IntervalDto(i.ProjectId, Time(i.Start), Time(i.End))
-                : new IntervalDto(null, Time(i.Start), Time(i.End), true)).ToList()
+            ? d.Intervals.OrderBy(i => i.Start ?? TimeOnly.MaxValue).Select(i => scope.CanSee(i)
+                ? new IntervalDto(i.ProjectId, i.ContractId, Time(i.Start), Time(i.End))
+                : new IntervalDto(null, null, Time(i.Start), Time(i.End), true)).ToList()
             : [],
         d.Edited);
 

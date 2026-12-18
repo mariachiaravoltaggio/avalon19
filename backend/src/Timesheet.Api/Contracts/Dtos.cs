@@ -8,15 +8,17 @@ public record CurrentUserDto(string Id, string Name, string Role, bool CanWrite,
 
 public record ContractDto(string Id, string Name);
 
-public record ProjectDto(string Id, string Code, string Name, string ContractId, string? Color);
+/// <summary>ContractIds: i contratti del progetto visibili all'utente (almeno uno).</summary>
+public record ProjectDto(string Id, string Code, string Name, IReadOnlyList<string> ContractIds, string? Color);
 
 public record EmployeeDto(int Id, string FirstName, string LastName, string Role, IReadOnlyList<string> ProjectIds);
 
 /// <summary>
-/// Intervallo. Incompleto se manca uno dei tre campi. Restricted = progetto senza claim:
-/// projectId null e solo gli orari (mai inviato dal client).
+/// Intervallo. Incompleto se manca progetto, inizio o fine. ContractId = contratto su cui vanno le ore:
+/// obbligatorio con il progetto, salvo che l'utente veda il progetto su un solo contratto (allora lo ricava il server).
+/// Restricted = coppia contratto+progetto senza claim: projectId e contractId null, solo gli orari (mai inviato dal client).
 /// </summary>
-public record IntervalDto(string? ProjectId, string? Start, string? End,
+public record IntervalDto(string? ProjectId, string? ContractId, string? Start, string? End,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Restricted = null);
 
 public record DayDto(string Date, string Status, IReadOnlyList<IntervalDto> Intervals, bool Edited);

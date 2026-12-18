@@ -3,7 +3,7 @@
  * e in pagina compare la select per cambiare utente simulato.
  * Quando il backend è pronto: false.
  */
-export const USE_MOCK_API = false;
+export const USE_MOCK_API = true;
 
 /** utente simulato scelto nella select (id di public/mock/timesheet/mock-users.json) */
 export const MOCK_USER_KEY = 'avalon.timesheet.mock.user';

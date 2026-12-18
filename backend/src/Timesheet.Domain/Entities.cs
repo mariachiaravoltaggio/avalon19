@@ -6,19 +6,31 @@ public class Contract
     /// <summary>Codice breve, es. "BAD".</summary>
     public required string Id { get; set; }
     public required string Name { get; set; }
-    public List<Project> Projects { get; set; } = [];
+    public List<ContractProject> Projects { get; set; } = [];
 }
 
+/// <summary>Progetto: può far parte di più contratti (vedi <see cref="ContractProject"/>).</summary>
 public class Project
 {
     public required string Id { get; set; }
     /// <summary>Codice breve, es. "BAD-02".</summary>
     public required string Code { get; set; }
     public required string Name { get; set; }
-    public required string ContractId { get; set; }
-    public Contract? Contract { get; set; }
     /// <summary>Colore CSS usato dalla UI (opzionale).</summary>
     public string? Color { get; set; }
+    public List<ContractProject> Contracts { get; set; } = [];
+}
+
+/// <summary>
+/// Un progetto dentro un contratto (molti a molti). Le ore si registrano su questa coppia
+/// e i permessi sui contratti valgono per coppia.
+/// </summary>
+public class ContractProject
+{
+    public required string ContractId { get; set; }
+    public Contract? Contract { get; set; }
+    public required string ProjectId { get; set; }
+    public Project? Project { get; set; }
 }
 
 public class Employee
@@ -66,6 +78,7 @@ public class WorkDay
 /// <summary>
 /// Intervallo di lavoro. Se manca progetto, inizio o fine è "incompleto":
 /// viene salvato ma non conta nel totale (la UI lo segnala in giallo).
+/// Con il progetto c'è sempre il contratto per cui si lavora: la coppia deve esistere in contract_projects.
 /// </summary>
 public class WorkInterval
 {
@@ -73,6 +86,8 @@ public class WorkInterval
     public long WorkDayId { get; set; }
     public string? ProjectId { get; set; }
     public Project? Project { get; set; }
+    /// <summary>Contratto su cui vanno le ore (null solo se manca anche il progetto).</summary>
+    public string? ContractId { get; set; }
     public TimeOnly? Start { get; set; }
     public TimeOnly? End { get; set; }
 

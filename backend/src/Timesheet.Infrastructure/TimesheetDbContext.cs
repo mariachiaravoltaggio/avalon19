@@ -7,6 +7,7 @@ public class TimesheetDbContext(DbContextOptions<TimesheetDbContext> options) : 
 {
     public DbSet<Contract> Contracts => Set<Contract>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ContractProject> ContractProjects => Set<ContractProject>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeProject> EmployeeProjects => Set<EmployeeProject>();
     public DbSet<WorkDay> WorkDays => Set<WorkDay>();
@@ -33,7 +34,16 @@ public class TimesheetDbContext(DbContextOptions<TimesheetDbContext> options) : 
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Color).HasMaxLength(50);
             e.HasIndex(x => x.Code).IsUnique();
+        });
+
+        // progetti <-> contratti (molti a molti)
+        b.Entity<ContractProject>(e =>
+        {
+            e.HasKey(x => new { x.ContractId, x.ProjectId });
+            e.Property(x => x.ContractId).HasMaxLength(20);
+            e.Property(x => x.ProjectId).HasMaxLength(20);
             e.HasOne(x => x.Contract).WithMany(c => c.Projects).HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Project).WithMany(p => p.Contracts).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Employee>(e =>
@@ -67,7 +77,12 @@ public class TimesheetDbContext(DbContextOptions<TimesheetDbContext> options) : 
         {
             e.HasKey(x => x.Id);
             e.Ignore(x => x.HasTimes);
+            e.Property(x => x.ContractId).HasMaxLength(20);
             e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            // la coppia contratto+progetto deve esistere (non controllata se una delle due è null)
+            e.HasOne<ContractProject>().WithMany().HasForeignKey(x => new { x.ContractId, x.ProjectId }).OnDelete(DeleteBehavior.Restrict);
+            // niente contratto senza progetto
+            e.ToTable(t => t.HasCheckConstraint("ck_work_intervals_contract_needs_project", "contract_id IS NULL OR project_id IS NOT NULL"));
         });
 
         b.Entity<AppUser>(e =>

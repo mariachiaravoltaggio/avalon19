@@ -5,10 +5,29 @@ export interface Project {
     /** codice breve, es. "ACM-01" */
     code: string;
     name: string;
-    /** contratto (commessa cliente) a cui appartiene il progetto */
-    contractId: string;
-    contract: string;
+    /** contratti (commesse cliente) visibili di cui fa parte il progetto: almeno uno */
+    contractIds: string[];
+    /** nomi dei contratti, separati da virgola (per la ricerca e le etichette) */
+    contracts: string;
     color: string;
+}
+
+/** Un progetto dentro un contratto: è ciò che si sceglie per registrare le ore. */
+export interface WorkItem {
+    /** "contratto|progetto", valore delle select */
+    key: string;
+    contractId: string;
+    /** nome del contratto */
+    contract: string;
+    projectId: string;
+    code: string;
+    name: string;
+    color: string;
+}
+
+/** chiave di una coppia contratto+progetto */
+export function workItemKey(contractId: string, projectId: string): string {
+    return `${contractId}|${projectId}`;
 }
 
 /** Contratto con un cliente: raccoglie più progetti (es. "Banca Adriatica"). */
@@ -28,16 +47,18 @@ export interface Employee {
     projectIds: string[];
 }
 
-/** Intervallo di lavoro su un progetto, in minuti dalla mezzanotte. */
+/** Intervallo di lavoro su un progetto di un contratto, in minuti dalla mezzanotte. */
 export interface WorkInterval {
     start: number;
     end: number;
     projectId: string;
+    contractId: string;
 }
 
 /** Intervallo con dati mancanti (es. uscita non timbrata): non conta nel totale. */
 export interface IncompleteInterval {
     projectId: string | null;
+    contractId: string | null;
     start: number | null;
     end: number | null;
 }
@@ -93,5 +114,5 @@ export function overlaps(a: TimeRange, b: TimeRange): boolean {
 
 /** Progetto usato se un id non è (ancora) nell'anagrafica. */
 export function unknownProject(id: string): Project {
-    return { id, code: id, name: 'Progetto sconosciuto', contractId: '', contract: '—', color: '#94a3b8' };
+    return { id, code: id, name: 'Progetto sconosciuto', contractIds: [], contracts: '—', color: '#94a3b8' };
 }
