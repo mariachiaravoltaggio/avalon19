@@ -77,14 +77,14 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
         return new WriteResult.Ok(saved is null ? EmptyDay(date) : ToDto(saved, scope));
     }
 
-    /// <summary>Svuota la giornata, lasciando gli intervalli dei progetti senza claim.</summary>
+    /// <summary>Svuota la giornata, lasciando gli intervalli che l'utente non può modificare.</summary>
     public async Task<WriteResult> ResetDayAsync(UserScope scope, int employeeId, DateOnly date, CancellationToken ct)
     {
         if (!scope.CanWrite) return new WriteResult.Forbidden("Utente in sola lettura");
         if (!scope.Employees.Contains(employeeId)) return new WriteResult.Forbidden("Persona non visibile");
         var day = await LoadDayAsync(employeeId, date, ct);
         if (day is null) return new WriteResult.Ok(null);
-        var kept = day.Intervals.Where(i => !scope.CanSee(i)).ToList();
+        var kept = day.Intervals.Where(i => !scope.CanEdit(i)).ToList();
         if (kept.Count == 0) db.WorkDays.Remove(day);
         else
         {
@@ -140,8 +140,8 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
     private sealed record Plan(int EmployeeId, DateOnly Date, DayStatus Status, List<WorkInterval> Posted, List<WorkInterval> Kept, List<TimeRange> Occupied, WriteResult? Error);
 
     /// <summary>
-    /// Valida una richiesta e calcola il risultato: gli intervalli inviati sostituiscono quelli dei progetti
-    /// accessibili; quelli dei progetti senza claim restano e non possono essere sovrapposti.
+    /// Valida una richiesta e calcola il risultato: gli intervalli inviati sostituiscono quelli che l'utente
+    /// può modificare; gli altri (senza claim o in sola lettura) restano e non possono essere sovrapposti.
     /// </summary>
     private static Plan Prepare(UserScope scope, int employeeId, DateOnly date, string statusText, IReadOnlyList<IntervalDto>? intervals, WorkDay? day)
     {
@@ -152,6 +152,8 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
 
         // le ore della persona vanno solo sui contratti a lei assegnati
         var assigned = scope.ContractsOf[employeeId].ToHashSet();
+        // intervalli esistenti che l'utente vede ma non può modificare
+        var readOnly = day is { Status: DayStatus.Worked } ? day.Intervals.Where(i => scope.CanSee(i) && !scope.CanEdit(i)).ToList() : [];
         var posted = new List<WorkInterval>();
         if (status == DayStatus.Worked)
         {
@@ -173,13 +175,21 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
                 }
                 if (projectId is not null && !scope.CanSee(contractId, projectId))
                     // l'admin vede tutte le coppie: se non la vede, la coppia non esiste
-                    return Fail(scope.User.Role == UserRole.Admin
+                    return Fail(scope.ReadAll
                         ? Invalid($"intervals[{i}]", $"Il progetto {projectId} non fa parte del contratto {contractId}")
                         : new WriteResult.Forbidden($"Progetto non accessibile per il contratto: {contractId} {projectId}"));
                 if (contractId is not null && !assigned.Contains(contractId))
                     return Fail(Invalid($"intervals[{i}]", $"Il contratto {contractId} non è assegnato alla persona"));
                 if (!TryParseTime(iv.Start, out var start) || !TryParseTime(iv.End, out var end)) return Fail(Invalid($"intervals[{i}]", "Orario non valido (HH:mm)"));
                 if (start is not null && end is not null && end <= start) return Fail(Invalid($"intervals[{i}]", "L'ora di fine deve essere successiva all'inizio"));
+                if (!scope.CanEdit(contractId, projectId))
+                {
+                    // coppia visibile ma in sola lettura: accettata solo se rimandata uguale (resta com'era)
+                    var same = readOnly.FirstOrDefault(k => k.ContractId == contractId && k.ProjectId == projectId && k.Start == start && k.End == end);
+                    if (same is null) return Fail(new WriteResult.Forbidden($"Contratto in sola lettura: {contractId} {projectId}"));
+                    readOnly.Remove(same);
+                    continue;
+                }
                 posted.Add(new WorkInterval { ProjectId = projectId, ContractId = contractId, Start = start, End = end });
             }
             var complete = posted.Where(p => p.ProjectId is not null && p.HasTimes).Select(Range).ToList();
@@ -188,7 +198,7 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
                     if (complete[a].Overlaps(complete[b])) return Fail(Invalid("intervals", $"Intervalli sovrapposti: {complete[a]} e {complete[b]}"));
         }
 
-        var kept = day is { Status: DayStatus.Worked } ? day.Intervals.Where(i => !scope.CanSee(i)).ToList() : [];
+        var kept = day is { Status: DayStatus.Worked } ? day.Intervals.Where(i => !scope.CanEdit(i)).ToList() : [];
         var keptRanges = kept.Where(k => k.HasTimes).Select(Range).ToList();
         var occupied = status == DayStatus.Worked
             ? keptRanges.Where(k => posted.Where(p => p.HasTimes).Select(Range).Any(k.Overlaps)).ToList()
@@ -221,7 +231,7 @@ public class TimesheetService(TimesheetDbContext db, TimeProvider clock)
     {
         day.Edited = true;
         day.UpdatedAt = clock.GetUtcNow();
-        day.UpdatedBy = scope.User.Id;
+        day.UpdatedBy = scope.UserId;
     }
 
     private Task<WorkDay?> LoadDayAsync(int employeeId, DateOnly date, CancellationToken ct) =>

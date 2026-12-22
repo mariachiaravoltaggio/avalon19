@@ -1,6 +1,6 @@
 # Schema del database (PostgreSQL)
 
-Ricavato dalle migrazioni (`20261214084125_Initial`, `20261217133148_ProjectsOnManyContracts`, `20261218092019_EmployeesOnContracts`) e da `TimesheetDbContext`. Nomi in snake_case (EF Core + `UseSnakeCaseNamingConvention`).
+Ricavato dalle migrazioni (`20261214084125_Initial`, `20261217133148_ProjectsOnManyContracts`, `20261218092019_EmployeesOnContracts`, `20261221153057_UsersFromClaims`) e da `TimesheetDbContext`. Nomi in snake_case (EF Core + `UseSnakeCaseNamingConvention`).
 Se cambi il modello e aggiungi una migrazione, aggiorna anche questo file.
 
 ## Diagramma
@@ -15,17 +15,11 @@ erDiagram
     work_days ||--o{ work_intervals : "work_day_id (CASCADE)"
     projects  |o--o{ work_intervals : "project_id (RESTRICT)"
     contract_projects |o--o{ work_intervals : "contract_id + project_id (RESTRICT)"
-    employees |o--o{ users : "employee_id (SET NULL)"
-    users     ||--o{ user_contract_grants : "user_id (CASCADE)"
-    contracts ||--o{ user_contract_grants : "contract_id (CASCADE)"
-    users     ||--o{ user_project_grants : "user_id (CASCADE)"
-    projects  ||--o{ user_project_grants : "project_id (CASCADE)"
-    users     ||--o{ user_project_denies : "user_id (CASCADE)"
-    projects  ||--o{ user_project_denies : "project_id (CASCADE)"
 
     contracts {
         varchar(20) id PK
         varchar(200) name
+        varchar(200) sid "nullable, responsabile (claim sid)"
     }
     projects {
         varchar(20) id PK
@@ -42,6 +36,7 @@ erDiagram
         varchar(100) first_name
         varchar(100) last_name
         varchar(100) role
+        varchar(100) account UK "nullable, sub senza EXT//"
     }
     employee_contracts {
         integer employee_id PK,FK
@@ -64,26 +59,6 @@ erDiagram
         time start "nullable"
         time end "nullable"
     }
-    users {
-        varchar(200) id PK "claim sub"
-        varchar(200) name
-        varchar(20) role "Admin|User|Consultant"
-        boolean can_write
-        integer employee_id FK "nullable"
-        boolean all_contracts
-    }
-    user_contract_grants {
-        varchar(200) user_id PK,FK
-        varchar(20) contract_id PK,FK
-    }
-    user_project_grants {
-        varchar(200) user_id PK,FK
-        varchar(20) project_id PK,FK
-    }
-    user_project_denies {
-        varchar(200) user_id PK,FK
-        varchar(20) project_id PK,FK
-    }
 ```
 
 > In VS Code il diagramma si vede nell'anteprima Markdown (`Ctrl+Shift+V`) con un'estensione Mermaid,
@@ -99,6 +74,7 @@ erDiagram
 |---|---|---|---|
 | id | varchar(20) | no | PK |
 | name | varchar(200) | no | |
+| sid | varchar(200) | sì | indice `ix_contracts_sid`. Sid del responsabile: chi ha `canReadContratti`/`canWriteContratti` = OWN e questo claim sid vede il contratto |
 
 **projects**: progetti. Un progetto può far parte di più contratti (tabella `contract_projects`).
 
@@ -125,6 +101,7 @@ erDiagram
 | first_name | varchar(100) | no | |
 | last_name | varchar(100) | no | |
 | role | varchar(100) | no | ruolo lavorativo (testo libero) |
+| account | varchar(100) | sì | indice unico `ix_employees_account`. Account del consulente: claim `sub` del token senza il prefisso `EXT//`. Chi accede con questo account vede e compila solo il proprio timesheet |
 
 **employee_contracts**: contratti assegnati a ogni persona. La persona lavora su tutti i progetti dei suoi contratti, e le sue ore vanno solo su questi contratti (controllo nell'API, non nel database).
 
@@ -145,7 +122,7 @@ erDiagram
 | status | varchar(20) | no | `Worked` (con orari), `Present`, `Absent`, `Remote`, `Support` |
 | edited | boolean | no | true se modificata a mano dalla UI |
 | updated_at | timestamptz | no | |
-| updated_by | varchar(200) | sì | id utente |
+| updated_by | varchar(200) | sì | claim `sub` di chi ha modificato |
 
 **work_intervals**: fasce orarie di una giornata, ciascuna su un progetto di un contratto. Se manca progetto, inizio o fine, l'intervallo è "incompleto": viene salvato ma non conta nel totale.
 
@@ -160,37 +137,25 @@ erDiagram
 
 ### Utenti e permessi
 
-**users**: utenti dell'applicazione. `id` = claim `sub` del token.
-
-| Colonna | Tipo | Null | Note |
-|---|---|---|---|
-| id | varchar(200) | no | PK |
-| name | varchar(200) | no | |
-| role | varchar(20) | no | `Admin` (tutto), `User` (progetti concessi), `Consultant` (solo se stesso: richiede `employee_id`) |
-| can_write | boolean | no | false = sola lettura |
-| employee_id | integer | sì | FK → employees.id, SET NULL. Se valorizzato (utente non admin) l'utente vede solo questa persona, con tutti i progetti dei contratti assegnati alla persona |
-| all_contracts | boolean | no | accesso a tutti i contratti, tolte le esclusioni |
-
-**user_contract_grants**: l'utente vede le coppie di quel contratto (le ore che un progetto condiviso ha su altri contratti restano nascoste).
-**user_project_grants**: l'utente vede il singolo progetto, su tutti i suoi contratti.
-**user_project_denies**: progetto escluso (su tutti i contratti) anche se concesso dal contratto o da `all_contracts`.
-
-Le tre tabelle hanno PK composta `(user_id, contract_id | project_id)`; tutte le FK sono CASCADE.
+Gli utenti non sono salvati nel database: i permessi arrivano dai claim del token
+(`canReadContratti`, `canWriteContratti`, sid, `Progetti`, vedi il README).
+Con OWN i contratti dell'utente sono quelli con `contracts.sid` uguale al claim sid.
+Solo i consulenti esistono come persone, collegati con `employees.account`.
+Le tabelle `users`, `user_contract_grants`, `user_project_grants` e `user_project_denies`
+sono state eliminate dalla migrazione `20261221153057_UsersFromClaims`.
 
 ## Indici
 
 | Indice | Tabella | Colonne | Unico |
 |---|---|---|---|
+| ix_contracts_sid | contracts | sid | |
 | ix_projects_code | projects | code | sì |
+| ix_employees_account | employees | account | sì |
 | ix_contract_projects_project_id | contract_projects | project_id | |
 | ix_employee_contracts_contract_id | employee_contracts | contract_id | |
 | ix_work_days_employee_id_date | work_days | employee_id, date | sì |
 | ix_work_intervals_work_day_id | work_intervals | work_day_id | |
 | ix_work_intervals_project_id | work_intervals | project_id | |
 | ix_work_intervals_contract_id_project_id | work_intervals | contract_id, project_id | |
-| ix_users_employee_id | users | employee_id | |
-| ix_user_contract_grants_contract_id | user_contract_grants | contract_id | |
-| ix_user_project_grants_project_id | user_project_grants | project_id | |
-| ix_user_project_denies_project_id | user_project_denies | project_id | |
 
 Le PK hanno i loro indici impliciti (`pk_<tabella>`).

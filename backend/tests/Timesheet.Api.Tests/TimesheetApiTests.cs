@@ -12,7 +12,7 @@ public class TimesheetApiTests : IAsyncLifetime
     private const string Date = "2026-12-01";
     private readonly TimesheetApiFactory _factory = new();
 
-    // Silvia Moretti (18) lavora su P7 (BAD, escluso per "editor") e P2 (ACM).
+    // Silvia Moretti (18) lavora su P7 (BAD, non tra i contratti del sid di "editor") e P2 (ACM).
     // Sara Romano (4) lavora su P20, che è sia su GSL sia su CVR: "contracts" vede solo la parte CVR.
     public Task InitializeAsync() => _factory.InitializeAsync(
         new WorkDay
@@ -62,6 +62,7 @@ public class TimesheetApiTests : IAsyncLifetime
         var json = await _factory.As("viewer").GetStringAsync("/api/timesheet/me");
         var me = JsonDocument.Parse(json).RootElement;
         Assert.Equal("consultant", me.GetProperty("role").GetString());
+        Assert.Equal("Paolo Verdi", me.GetProperty("name").GetString());
         Assert.True(me.GetProperty("canWrite").GetBoolean());
         Assert.Equal(21, me.GetProperty("employeeId").GetInt32());
     }
@@ -70,6 +71,22 @@ public class TimesheetApiTests : IAsyncLifetime
     public async Task Unknown_user_is_forbidden()
     {
         var response = await _factory.As("nobody").GetAsync("/api/timesheet/me");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Consultant_not_in_employees_is_forbidden()
+    {
+        var response = await _factory.As("consultant-unknown").GetAsync("/api/timesheet/me");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Consultant_without_write_claim_is_read_only()
+    {
+        var me = JsonDocument.Parse(await _factory.As("consultant-ro").GetStringAsync("/api/timesheet/me")).RootElement;
+        Assert.False(me.GetProperty("canWrite").GetBoolean());
+        var response = await _factory.As("consultant-ro").PutAsJsonAsync($"/api/timesheet/employees/21/days/{Date}", WorkedOn(("BAD", "P5", "09:00", "13:00")));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
@@ -91,10 +108,44 @@ public class TimesheetApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Editor_does_not_see_denied_projects()
+    public async Task Own_sees_the_contracts_with_his_sid()
     {
+        // editor: sid dei contratti ACM, FNR, GSL, LGI, MML, EVR
         var projects = await _factory.As("editor").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
-        Assert.DoesNotContain(projects!, p => p.Id is "P7" or "P8" or "P30");
+        Assert.DoesNotContain(projects!, p => p.Id is "P7" or "P34");
+        Assert.Equal(["GSL"], projects!.Single(p => p.Id == "P20").ContractIds);
+        Assert.Equal(["ACM", "EVR", "LGI"], projects!.Single(p => p.Id == "P31").ContractIds.Order());
+    }
+
+    [Fact]
+    public async Task Project_list_filters_the_projects_of_his_contracts()
+    {
+        var projects = await _factory.As("project").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
+        var only = Assert.Single(projects!);
+        Assert.Equal(("P5", "BAD"), (only.Id, Assert.Single(only.ContractIds)));
+    }
+
+    [Fact]
+    public async Task Read_all_wins_over_the_project_list()
+    {
+        var total = await _factory.QueryAsync(db => db.Projects.CountAsync());
+        var projects = await _factory.As("all-wins").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects");
+        Assert.Equal(total, projects!.Count);
+    }
+
+    [Fact]
+    public async Task Own_without_sid_sees_nothing()
+    {
+        Assert.Empty((await _factory.As("no-sid").GetFromJsonAsync<List<ProjectDto>>("/api/timesheet/projects"))!);
+        Assert.Empty((await _factory.As("no-sid").GetFromJsonAsync<List<EmployeeDto>>("/api/timesheet/employees"))!);
+    }
+
+    [Fact]
+    public async Task Admin_role_and_name_come_from_the_claims()
+    {
+        var me = JsonDocument.Parse(await _factory.As("admin").GetStringAsync("/api/timesheet/me")).RootElement;
+        Assert.Equal(("anna.conti", "Anna Conti", "admin"), (me.GetProperty("id").GetString(), me.GetProperty("name").GetString(), me.GetProperty("role").GetString()));
+        Assert.Equal(JsonValueKind.Null, me.GetProperty("employeeId").ValueKind);
     }
 
     [Fact]
@@ -349,5 +400,38 @@ public class TimesheetApiTests : IAsyncLifetime
         // P16 è su FNR e INT; Paolo Verdi (21) è assegnato solo a INT dei due
         (await _factory.As("viewer").PutAsJsonAsync($"/api/timesheet/employees/21/days/{Date}", Worked(("P16", "09:00", "12:00")))).EnsureSuccessStatusCode();
         Assert.Equal("INT", Assert.Single((await DayAsync("viewer", employeeId: 21))!.Intervals).ContractId);
+    }
+
+    // ------------------------------------------------------------------ lettura ALL, scrittura OWN
+
+    [Fact]
+    public async Task Read_all_write_own_sees_everything_but_writes_only_its_contracts()
+    {
+        // "mixed" legge tutto e scrive solo sui contratti del suo sid (ACM sì, BAD no); Silvia (18) ha P7 su BAD 09-13 e P2 su ACM 14-18
+        var day = await DayAsync("mixed");
+        Assert.All(day!.Intervals, i => Assert.Null(i.Restricted));
+
+        // P7 rimandato uguale (come fa la UI) e P2 modificato: ok, P7 resta com'era
+        var ok = await _factory.As("mixed").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}",
+            WorkedOn(("BAD", "P7", "09:00", "13:00"), ("ACM", "P2", "14:00", "17:00")));
+        ok.EnsureSuccessStatusCode();
+        Assert.Equal(["P2 14:00-17:00", "P7 09:00-13:00"], (await DayAsync("admin"))!.Intervals.Select(i => $"{i.ProjectId} {i.Start}-{i.End}").Order());
+
+        // P7 modificato: 403
+        var changed = await _factory.As("mixed").PutAsJsonAsync($"/api/timesheet/employees/18/days/{Date}",
+            WorkedOn(("BAD", "P7", "09:00", "12:00"), ("ACM", "P2", "14:00", "17:00")));
+        Assert.Equal(HttpStatusCode.Forbidden, changed.StatusCode);
+
+        // svuotando la giornata P7 resta
+        (await _factory.As("mixed").DeleteAsync($"/api/timesheet/employees/18/days/{Date}")).EnsureSuccessStatusCode();
+        Assert.Equal("P7", Assert.Single((await DayAsync("admin"))!.Intervals).ProjectId);
+    }
+
+    [Fact]
+    public async Task Updated_by_is_the_subject_of_the_token()
+    {
+        (await _factory.As("viewer").PutAsJsonAsync($"/api/timesheet/employees/21/days/{Date}", WorkedOn(("BAD", "P5", "09:00", "13:00")))).EnsureSuccessStatusCode();
+        var by = await _factory.QueryAsync(db => db.WorkDays.Where(d => d.EmployeeId == 21).Select(d => d.UpdatedBy).SingleAsync());
+        Assert.Equal("EXT//U0021", by);
     }
 }

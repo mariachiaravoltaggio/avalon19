@@ -10,13 +10,17 @@
     {
         "id": "editor",
         "name": "Marco Neri",
-        "description": "Tutti i contratti, senza BAD-03, BAD-04, EVR-02 (lettura e scrittura)",
+        "description": "Claim OWN con sid S-1-5-21-1000-1002: contratti ACM, FNR, GSL, LGI, MML, EVR con tutti i progetti (lettura e scrittura)",
         "role": "user",
         "canWrite": true,
-        "deniedProjectIds": [
-            "P7",
-            "P8",
-            "P30"
+        "deniedProjectIds": [],
+        "allowedContractIds": [
+            "ACM",
+            "FNR",
+            "GSL",
+            "LGI",
+            "MML",
+            "EVR"
         ]
     },
     {

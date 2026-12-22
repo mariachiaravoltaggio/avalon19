@@ -4,7 +4,7 @@ using Timesheet.Domain;
 namespace Timesheet.Infrastructure.Seed;
 
 /// <summary>
-/// Popola un database vuoto con anagrafiche, utenti demo e (opzionale) timesheet generati,
+/// Popola un database vuoto con anagrafiche (con l'account di ogni persona) e (opzionale) timesheet generati,
 /// con lo stesso algoritmo dei mock Angular: dati deterministici, uguali a ogni esecuzione.
 /// </summary>
 public static class DatabaseSeeder
@@ -13,7 +13,7 @@ public static class DatabaseSeeder
     {
         if (await db.Contracts.AnyAsync(ct)) return;
 
-        db.Contracts.AddRange(SeedCatalog.Contracts.Select(c => new Contract { Id = c.Id, Name = c.Name }));
+        db.Contracts.AddRange(SeedCatalog.Contracts.Select(c => new Contract { Id = c.Id, Name = c.Name, Sid = SeedCatalog.SidOf(c.Id) }));
         db.Projects.AddRange(SeedCatalog.Projects.Select(p => new Project
         {
             Id = p.Id,
@@ -28,18 +28,8 @@ public static class DatabaseSeeder
             FirstName = e.FirstName,
             LastName = e.LastName,
             Role = e.Role,
+            Account = SeedCatalog.AccountOf(e.Id),
             Contracts = e.ContractIds.Select(c => new EmployeeContract { EmployeeId = e.Id, ContractId = c }).ToList()
-        }));
-        db.Users.AddRange(SeedCatalog.Users.Select(u => new AppUser
-        {
-            Id = u.Id,
-            Name = u.Name,
-            Role = Enum.Parse<UserRole>(u.Role),
-            CanWrite = u.CanWrite,
-            EmployeeId = u.EmployeeId,
-            AllContracts = u.AllContracts,
-            ContractGrants = u.ContractIds.Select(c => new UserContractGrant { UserId = u.Id, ContractId = c }).ToList(),
-            ProjectDenies = u.DeniedProjectIds.Select(p => new UserProjectDeny { UserId = u.Id, ProjectId = p }).ToList()
         }));
         await db.SaveChangesAsync(ct);
 

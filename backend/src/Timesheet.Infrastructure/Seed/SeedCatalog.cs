@@ -82,11 +82,13 @@ internal static class SeedCatalog
         (21, "Paolo", "Verdi", "Consulente", ["BAD", "CVR", "INT"])
     ];
 
-    /// <summary>Utenti demo: id = subject del token (in sviluppo: header X-Debug-User).</summary>
-    public static readonly (string Id, string Name, string Role, bool CanWrite, int? EmployeeId, bool AllContracts, string[] ContractIds, string[] DeniedProjectIds)[] Users =
-    [
-        ("admin", "Anna Conti", "Admin", true, null, true, [], []),
-        ("editor", "Marco Neri", "User", true, null, true, [], ["P7", "P8", "P30"]),
-        ("viewer", "Paolo Verdi", "Consultant", true, 21, false, [], [])
-    ];
+    /// <summary>Sid demo dei responsabili dei contratti (claim sid con canReadContratti = OWN).</summary>
+    public const string SidBanking = "S-1-5-21-1000-1001";
+    public const string SidOthers = "S-1-5-21-1000-1002";
+
+    /// <summary>BAD, CVR e INT a un responsabile, gli altri contratti a un secondo.</summary>
+    public static string SidOf(string contractId) => contractId is "BAD" or "CVR" or "INT" ? SidBanking : SidOthers;
+
+    /// <summary>Account demo delle persone: claim "sub" = "EXT//" + account (es. Paolo Verdi = EXT//U0021).</summary>
+    public static string AccountOf(int employeeId) => $"U{employeeId:D4}";
 }

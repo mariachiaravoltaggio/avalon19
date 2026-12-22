@@ -6,6 +6,8 @@ public class Contract
     /// <summary>Codice breve, es. "BAD".</summary>
     public required string Id { get; set; }
     public required string Name { get; set; }
+    /// <summary>Sid del responsabile: chi ha canReadContratti/canWriteContratti = OWN e questo sid vede il contratto.</summary>
+    public string? Sid { get; set; }
     public List<ContractProject> Projects { get; set; } = [];
 }
 
@@ -39,6 +41,11 @@ public class Employee
     public required string FirstName { get; set; }
     public required string LastName { get; set; }
     public required string Role { get; set; }
+    /// <summary>
+    /// Account con cui la persona accede (consulenti): il claim "sub" del token senza il prefisso "EXT//".
+    /// Chi accede con l'account di una persona vede e compila solo il proprio timesheet.
+    /// </summary>
+    public string? Account { get; set; }
     /// <summary>Contratti a cui la persona è assegnata: può lavorare su tutti i loro progetti.</summary>
     public List<EmployeeContract> Contracts { get; set; } = [];
 }
@@ -93,51 +100,4 @@ public class WorkInterval
     public TimeOnly? End { get; set; }
 
     public bool HasTimes => Start is not null && End is not null && End > Start;
-}
-
-public enum UserRole
-{
-    /// <summary>Vede e modifica tutto.</summary>
-    Admin,
-    /// <summary>Vede i progetti concessi (contratti, progetti, esclusioni). Se collegato a una persona (EmployeeId): come il consulente.</summary>
-    User,
-    /// <summary>Vede solo il proprio timesheet (EmployeeId), con tutti i progetti dei contratti in cui lavora.</summary>
-    Consultant
-}
-
-/// <summary>Utente dell'applicazione. Id = subject del token (claim "sub").</summary>
-public class AppUser
-{
-    public required string Id { get; set; }
-    public required string Name { get; set; }
-    public UserRole Role { get; set; }
-    public bool CanWrite { get; set; }
-    /// <summary>Persona che corrisponde all'utente: se valorizzata (e non admin) l'utente vede solo il proprio timesheet.</summary>
-    public int? EmployeeId { get; set; }
-    /// <summary>Utente con accesso a tutti i contratti (meno le esclusioni).</summary>
-    public bool AllContracts { get; set; }
-    public List<UserContractGrant> ContractGrants { get; set; } = [];
-    public List<UserProjectGrant> ProjectGrants { get; set; } = [];
-    public List<UserProjectDeny> ProjectDenies { get; set; } = [];
-}
-
-/// <summary>Accesso a tutti i progetti di un contratto.</summary>
-public class UserContractGrant
-{
-    public required string UserId { get; set; }
-    public required string ContractId { get; set; }
-}
-
-/// <summary>Accesso a un singolo progetto.</summary>
-public class UserProjectGrant
-{
-    public required string UserId { get; set; }
-    public required string ProjectId { get; set; }
-}
-
-/// <summary>Esclusione di un progetto (vince sulle concessioni).</summary>
-public class UserProjectDeny
-{
-    public required string UserId { get; set; }
-    public required string ProjectId { get; set; }
 }

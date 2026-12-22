@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Timesheet.Api.Auth;
-using Timesheet.Api.Endpoints;
 using Timesheet.Api.Services;
 using Timesheet.Infrastructure;
 using Timesheet.Infrastructure.Seed;
@@ -18,6 +17,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<UserScopeProvider>();
 builder.Services.AddScoped<TimesheetService>();
+builder.Services.AddControllers();
 
 // Autenticazione: JWT (Auth:Authority / Auth:Audience); in sviluppo anche l'header X-Debug-User.
 var auth = builder.Services.AddAuthentication(devAuth ? "Smart" : JwtBearerDefaults.AuthenticationScheme)
@@ -53,7 +53,7 @@ builder.Services.AddSwaggerGen(o =>
         o.AddSecurityDefinition("DevUser", new OpenApiSecurityScheme
         {
             Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = DevUserAuthenticationHandler.Header,
-            Description = "Solo sviluppo: admin, editor, contracts, viewer"
+            Description = "Solo sviluppo: admin, editor, viewer oppure claim per esteso (sub=...;canReadContratti=ALL;...)"
         });
         refs.Add("DevUser");
     }
@@ -81,7 +81,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
-app.MapTimesheet();
+app.MapControllers();
 
 app.Run();
 

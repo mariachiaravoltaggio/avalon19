@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, isDevMode } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe, NgClass, registerLocaleData } from '@angular/common';
 import localeIt from '@angular/common/locales/it';
 import { FormsModule } from '@angular/forms';
@@ -596,8 +596,7 @@ export class Timesheet {
     readonly store = inject(TimesheetStore);
 
     /** con i mock compare la select dell'utente simulato */
-    /** select utenti: con i mock e, in sviluppo, con il backend (header X-Debug-User) */
-    readonly useMock = USE_MOCK_API || isDevMode();
+    readonly useMock = USE_MOCK_API;
 
     /** utente senza permesso di scrittura: dettaglio giornata in sola lettura */
     readonly readOnly = computed(() => !this.store.canWrite());
